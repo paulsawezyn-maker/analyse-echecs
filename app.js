@@ -1,0 +1,387 @@
+import { Chess } from './lib/chess.js';
+import { Chessground } from './lib/chessground.min.js';
+import { VERSION, CLASSES, BAD, classify, accuracy, explain, san, sanLine, terminalLine, winProb } from './analysis.js';
+import { Pool } from './engine.js';
+import { get, put, allSummaries, archives, month } from './store.js';
+
+const QUICK = 150000, DEEP = 1000000;
+const app = document.getElementById('app');
+const pool = new Pool();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = (s, r = app) => r.querySelector(s);
+const num = (x, d = 1) => x.toFixed(d).replace('.', ',');
+const FIG = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞' };
+const fig = s => esc(s).replace(/[KQRBN]/g, c => `<i class="fig">${FIG[c]}\uFE0E</i>`);
+const rich = t => esc(t).replace(/\{([^}]*)\}/g, (_, s) => `<b class="mv">${fig(s)}</b>`);
+const TC = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapide', daily: 'Journalière' };
+const icon = (cls, extra = '') => `<span class="ic ${extra}" style="background:${CLASSES[cls].couleur}">${CLASSES[cls].signe}</span>`;
+
+const pref = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('ae:' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('ae:' + k, JSON.stringify(v)); } catch { /* stockage refusé */ } },
+};
+let book = null;
+const bookReady = fetch('openings.json').then(r => r.json()).then(b => { book = b; }).catch(() => {});
+
+const ERR = {
+  inconnu: 'Ce pseudo n’existe pas sur chess.com. Vérifie l’orthographe.',
+  reseau: 'Impossible de joindre chess.com. Vérifie ta connexion, puis réessaie.',
+  limite: 'Chess.com reçoit trop de demandes. Réessaie dans une minute.',
+  chesscom: 'Chess.com ne répond pas correctement. Réessaie dans quelques minutes.',
+};
+const errText = e => ERR[e.message] || 'Une erreur est survenue. Réessaie.';
+
+// --- Navigation ------------------------------------------------------------
+let leave = null;
+function route() {
+  leave?.(); leave = null;
+  const user = pref.get('pseudo'), [, page, id, sub] = location.hash.split('/');
+  if (!user) return welcome();
+  if (page === 'partie' && id) return game(id, sub === 'coups');
+  if (page === 'compte') return welcome(user);
+  return home(user);
+}
+addEventListener('hashchange', route);
+const go = h => { location.hash = h; };
+
+// --- Pseudo ----------------------------------------------------------------
+function welcome(current) {
+  app.innerHTML = `<form class="welcome">
+    <img src="icon-180.png" alt="" width="84" height="84">
+    <h1>Analyse tes parties</h1>
+    <p>Entre ton pseudo chess.com. Tes parties publiques sont récupérées, puis analysées par Stockfish sur ton téléphone.</p>
+    <label for="pseudo">Pseudo chess.com</label>
+    <input id="pseudo" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" value="${esc(current || '')}" required>
+    <p class="err" role="alert"></p>
+    <button class="btn main">Voir mes parties</button>
+    ${current ? '<button type="button" class="btn ghost" data-back>Annuler</button>' : ''}
+    <p class="legal">App personnelle, sans lien avec Chess.com. <a href="https://github.com/paulsawezyn-maker/analyse-echecs" target="_blank" rel="noopener">Code et licences</a></p>
+  </form>`;
+  $('[data-back]')?.addEventListener('click', () => go('/'));
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const u = $('#pseudo').value.trim().toLowerCase(), b = $('.main');
+    if (!u) return;
+    b.disabled = true; b.textContent = 'Recherche…'; $('.err').textContent = '';
+    try {
+      await archives(u);
+      pref.set('pseudo', u); list = null;
+      if (location.hash === '#/' || !location.hash) route(); else go('/');
+    } catch (x) { $('.err').textContent = errText(x); b.disabled = false; b.textContent = 'Voir mes parties'; }
+  });
+}
+
+// --- Liste des parties -----------------------------------------------------
+let list = null; // { user, months, next, games }
+async function more() {
+  const l = list, before = l.games.length;
+  while (l.next < l.months.length && l.games.length < before + 15) l.games.push(...await month(l.user, l.months[l.next++]));
+}
+async function home(user, refresh) {
+  const sums = allSummaries();
+  if (refresh) list = null;
+  if (!list) {
+    app.innerHTML = `<header class="top"><h1>Mes parties</h1></header><p class="note">Récupération de tes parties…</p>`;
+    try {
+      const l = { user, months: await archives(user), next: 0, games: [] };
+      list = l; await more();
+    } catch (e) {
+      list = null;
+      if (location.hash.length > 2) return;
+      app.innerHTML = `<header class="top"><h1>Mes parties</h1></header><p class="note">${errText(e)}</p><div class="pad"><button class="btn main" data-r>Réessayer</button><button class="btn ghost" data-c>Changer de pseudo</button></div>`;
+      $('[data-r]').onclick = () => home(user, true); $('[data-c]').onclick = () => go('/compte');
+      return;
+    }
+    if (location.hash.length > 2) return;
+  }
+  const done = await sums, f = pref.get('filtre', 'tout');
+  const kinds = ['blitz', 'rapid', 'bullet', 'daily'].filter(k => list.games.some(g => g.tc === k));
+  const shown = list.games.filter(g => f === 'tout' || g.tc === f);
+  let day = '', rows = '';
+  for (const g of shown) {
+    const d = new Date(g.end * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (d !== day) { rows += `<h2 class="day">${d}</h2>`; day = d; }
+    const white = isWhite(g), me = white ? g.w : g.b, op = white ? g.b : g.w, r = result(me, op), s = done[g.id];
+    rows += `<a class="game" href="#/partie/${g.id}">
+      <span class="res ${r.k}">${r.s}</span>
+      <span class="who"><b>${esc(op.n)}</b> <small>${op.r}</small><br><small>${TC[g.tc]} · ${white ? 'Blancs' : 'Noirs'} · ${r.t}</small></span>
+      ${s ? `<span class="acc">${num(white ? s.w : s.b)}<small>précision</small></span>` : '<span class="todo">Analyser</span>'}</a>`;
+  }
+  app.innerHTML = `<header class="top"><h1>Mes parties</h1><button class="link" data-c>${esc(user)}</button></header>
+    ${list.months.offline ? '<p class="note">Hors ligne : voici les parties déjà récupérées.</p>' : ''}
+    <div class="chips" role="group" aria-label="Cadence">${['tout', ...kinds].map(k => `<button aria-pressed="${k === f}" data-f="${k}">${k === 'tout' ? 'Toutes' : TC[k]}</button>`).join('')}<button data-r aria-label="Actualiser">↻</button></div>
+    ${rows || '<p class="note">Aucune partie dans cette cadence pour les mois chargés.</p>'}
+    ${list.next < list.months.length ? '<div class="pad"><button class="btn ghost" data-m>Parties plus anciennes</button></div>' : ''}`;
+  $('[data-c]').onclick = () => go('/compte');
+  $('[data-r]').onclick = () => home(user, true);
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { pref.set('filtre', b.dataset.f); home(user); });
+  $('[data-m]')?.addEventListener('click', async e => {
+    e.target.disabled = true; e.target.textContent = 'Chargement…';
+    const y = scrollY;
+    try { await more(); } catch (x) { e.target.textContent = errText(x); e.target.disabled = false; return; }
+    if (location.hash.length > 2) return;
+    await home(user); scrollTo(0, y);
+  });
+  scrollTo(0, homeY);
+  const keep = () => { homeY = scrollY; };
+  addEventListener('scroll', keep, { passive: true });
+  leave = () => removeEventListener('scroll', keep);
+}
+let homeY = 0;
+const isWhite = g => g.w.n.toLowerCase() === pref.get('pseudo');
+function result(me, op) {
+  const how = { checkmated: 'mat', resigned: 'abandon', timeout: 'temps écoulé', abandoned: 'partie quittée', stalemate: 'pat', agreed: 'nulle par accord', repetition: 'répétition', insufficient: 'matériel insuffisant', timevsinsufficient: 'temps écoulé', '50move': 'règle des 50 coups' };
+  if (me.res === 'win') return { k: 'win', s: '+', t: 'gagné, ' + (how[op.res] || 'victoire') };
+  if (op.res === 'win') return { k: 'loss', s: '−', t: 'perdu, ' + (how[me.res] || 'défaite') };
+  return { k: 'draw', s: '=', t: how[me.res] || 'nulle' };
+}
+
+// --- Une partie ------------------------------------------------------------
+let cur = null; // partie ouverte : { g, plies, fens, clocks, ev, deep, marks, mine }
+async function load(id) {
+  if (cur?.g.id === id) return cur;
+  let g = list?.games.find(x => x.id === id);
+  const saved = await get('bilans', id);
+  g ||= saved?.g;
+  if (!g) return null;
+  const c = new Chess();
+  c.loadPgn(g.pgn);
+  const h = c.history({ verbose: true });
+  if (!h.length) return { empty: true, g };
+  const plies = h.map(m => ({ uci: m.from + m.to + (m.promotion || ''), san: m.san, before: m.before, after: m.after }));
+  const fens = [h[0].before, ...h.map(m => m.after)];
+  const clocks = [...g.pgn.matchAll(/%clk ([\d:.]+)/g)].map(m => m[1].replace(/^0:/, '').replace(/\.\d+$/, ''));
+  const ok = saved?.ev?.length === fens.length;
+  return { g, plies, fens, clocks, ev: ok ? saved.ev : Array(fens.length).fill(null), deep: ok ? saved.deep : Array(fens.length).fill(false), mine: isWhite(g) ? 0 : 1, marks: null };
+}
+function mark(p) {
+  p.marks = classify(p.plies, p.ev, book);
+  p.acc = [accuracy(p.plies, p.ev, 0), accuracy(p.plies, p.ev, 1)];
+}
+function save(p) {
+  return put('bilans', p.g.id, { v: VERSION, g: p.g, ev: p.ev, deep: p.deep, resume: { w: p.acc[0] ?? 100, b: p.acc[1] ?? 100 } });
+}
+
+async function game(id, moves) {
+  let alive = true;
+  leave = () => { alive = false; pool.cancel(id); };
+  if (!list && !cur) { // ouverture directe : il faut la liste pour retrouver la partie
+    app.innerHTML = '<p class="note">Chargement…</p>';
+  }
+  let p = await load(id);
+  if (!p && !list) {
+    try { const user = pref.get('pseudo'); list = { user, months: await archives(user), next: 0, games: [] }; await more(); p = await load(id); } catch { /* message ci-dessous */ }
+  }
+  await bookReady;
+  if (!alive) return;
+  if (!p || p.empty) {
+    app.innerHTML = `<header class="top"><a class="back" href="#/">‹ Parties</a></header><p class="note">${p ? 'Cette partie ne contient aucun coup.' : 'Partie introuvable. Elle est peut-être plus ancienne que les mois chargés.'}</p>`;
+    return;
+  }
+  cur = p;
+  if (p.ev.some(x => !x)) {
+    try { await quick(p, () => alive); } catch {
+      if (alive) {
+        app.innerHTML = `<header class="top"><a class="back" href="#/">‹ Parties</a></header><p class="note">Le moteur d’analyse s’est arrêté. Ferme les autres apps, puis relance l’analyse.</p><div class="pad"><button class="btn main">Relancer</button></div>`;
+        pool.failed = 0; $('.btn').onclick = route;
+      }
+      return;
+    }
+    if (!alive) return;
+  }
+  mark(p); save(p);
+  const view = moves ? review(p) : summary(p);
+  refine(p, () => alive, view);
+}
+
+async function quick(p, alive) {
+  const op = p.mine ? p.g.w : p.g.b, total = p.fens.length;
+  app.innerHTML = `<header class="top"><a class="back" href="#/">‹ Parties</a></header>
+    <div class="wait"><div class="board mini"></div><h1>Analyse en cours</h1><p>Contre ${esc(op.n)}, ${Math.ceil(p.plies.length / 2)} coups</p>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}"><i></i></div><p class="count"></p></div>`;
+  const cg = board($('.board'), p);
+  let n = 0;
+  const step = () => {
+    if (!alive()) return;
+    $('.bar i').style.transform = `scaleX(${n / total})`; $('.bar').setAttribute('aria-valuenow', n);
+    $('.count').textContent = `${n} positions sur ${total}`;
+    if (n) cg.set({ fen: p.fens[n - 1] });
+  };
+  n = p.ev.filter(Boolean).length; step();
+  await Promise.all(p.fens.map(async (f, i) => {
+    if (p.ev[i]) return;
+    const t = terminalLine(f);
+    if (t) { p.ev[i] = [t, null]; p.deep[i] = true; } else p.ev[i] = await pool.analyse(f, QUICK, p.g.id);
+    n++; step();
+  }));
+}
+
+// Deuxième passe, en arrière-plan : les coups notables d'abord.
+function refine(p, alive, view) {
+  const hot = i => { const m = p.marks[i], q = p.marks[i - 1]; return [m, q].some(x => x && (BAD.has(x.cls) || x.cls === 'great' || x.cls === 'brilliant')) ? 0 : 1; };
+  const todo = p.fens.map((_, i) => i).filter(i => !p.deep[i]).sort((a, b) => hot(a) - hot(b) || a - b);
+  let left = todo.length, dirty = false;
+  view.progress(left, p.fens.length);
+  if (!left) return;
+  const flush = () => { if (!dirty) return; dirty = false; mark(p); save(p); if (alive()) view.update(); };
+  const timer = setInterval(() => { if (!alive()) return clearInterval(timer); flush(); }, 2500);
+  for (const i of todo) pool.analyse(p.fens[i], DEEP, p.g.id).then(l => {
+    p.ev[i] = l; p.deep[i] = true; dirty = true; left--;
+    if (!left) { clearInterval(timer); flush(); }
+    if (alive()) view.progress(left, p.fens.length);
+  }, () => {});
+}
+
+function board(el, p) {
+  return Chessground(el, { orientation: p.mine ? 'black' : 'white', viewOnly: true, coordinates: true, fen: p.fens[0], animation: { duration: 180 }, drawable: { enabled: false, visible: true }, highlight: { lastMove: true, check: true } });
+}
+
+// Courbe d'avantage : blanc en bas, comme sur chess.com.
+function graph(p, at) {
+  const n = p.plies.length, W = 1000, H = 160, x = i => i / n * W;
+  const w = p.ev.map(([l], i) => p.fens[i].split(' ')[1] === 'w' ? winProb(l) : 1 - winProb(l));
+  const y = v => H - 4 - v * (H - 8);
+  const dots = p.marks.map((m, i) => i % 2 === p.mine && ['brilliant', 'great', 'mistake', 'miss', 'blunder'].includes(m.cls) ? `<i style="left:${x(i + 1) / W * 100}%;top:${y(w[i + 1]) / H * 100}%;background:${CLASSES[m.cls].couleur}"></i>` : '').join('');
+  return `<div class="graph" aria-label="Courbe d’avantage, touche-la pour aller à un coup"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${H}L${w.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('L')}L${W} ${H}Z"/><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}"/></svg>${dots}${at === undefined ? '' : `<u style="left:${x(at) / W * 100}%"></u>`}</div>`;
+}
+function onGraph(el, p, f) {
+  const at = e => { const r = el.getBoundingClientRect(); f(Math.max(0, Math.min(p.plies.length, Math.round((e.clientX - r.left) / r.width * p.plies.length)))); };
+  el.onpointerdown = e => { at(e); el.setPointerCapture?.(e.pointerId); el.onpointermove = at; };
+  el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; };
+}
+
+// --- Bilan -----------------------------------------------------------------
+function summary(p) {
+  const me = p.mine, sides = [me, 1 - me], names = [p.g.w, p.g.b];
+  const r = result(names[me], names[1 - me]);
+  const draw = () => {
+    const y = scrollY;
+    const cnt = (k, s) => p.marks.filter((m, i) => i % 2 === s && m.cls === k).length;
+    const last = [...p.marks].reverse().find(m => m.opening);
+    app.innerHTML = `<header class="top"><a class="back" href="#/">‹ Parties</a><a class="link" href="${esc(p.g.url)}" target="_blank" rel="noopener">Chess.com ↗</a></header>
+      <section class="bilan"><h1>${{ win: 'Victoire', loss: 'Défaite', draw: 'Partie nulle' }[r.k]}</h1>
+      <p class="sub">${TC[p.g.tc]}, ${r.t.replace(/^(gagné|perdu), /, '')}${last ? `<br>${esc(last.opening)}` : ''}</p>
+      ${graph(p)}
+      <a class="btn main" href="#/partie/${p.g.id}/coups">Revoir les coups</a>
+      <table><thead><tr><th></th>${sides.map(s => `<th>${esc(names[s].n)}<small>${names[s].r}</small></th>`).join('')}</tr></thead><tbody>
+      <tr class="prec"><td>Précision</td>${sides.map(s => `<td><b class="${s ? 'n' : 'b'}">${p.acc[s] === null ? '–' : num(p.acc[s])}</b></td>`).join('')}</tr>
+      ${Object.keys(CLASSES).filter(k => k !== 'forced' || cnt(k, 0) + cnt(k, 1)).map(k => `<tr><td>${icon(k)}${CLASSES[k].pluriel}</td>${sides.map(s => { const n = cnt(k, s); return `<td class="${n ? '' : 'zero'}" ${n ? `style="color:${CLASSES[k].couleur}"` : ''}>${s === me && n ? `<button data-k="${k}">${n}</button>` : n}</td>`; }).join('')}</tr>`).join('')}
+      </tbody></table><p class="refine" aria-live="polite"></p></section>`;
+    onGraph($('.graph'), p, i => { start = i; go(`/partie/${p.g.id}/coups`); });
+    app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { start = p.marks.findIndex((m, i) => i % 2 === me && m.cls === b.dataset.k) + 1; go(`/partie/${p.g.id}/coups`); });
+    scrollTo(0, y); progress(...prog);
+  };
+  let prog = [0, 1];
+  const progress = (left, total) => { prog = [left, total]; const e = $('.refine'); if (e) e.textContent = left ? `Analyse approfondie : ${Math.round((1 - left / total) * 100)} %` : 'Analyse approfondie terminée'; };
+  draw(); scrollTo(0, 0);
+  return { update: draw, progress };
+}
+let start = null; // coup à ouvrir en arrivant sur la revue
+
+// --- Coup par coup ---------------------------------------------------------
+function review(p) {
+  const names = [p.g.w, p.g.b], me = p.mine, n = p.plies.length;
+  let at = start ?? p.at ?? 0, line = null; // line : { title, moves, i, base }
+  start = null;
+  const tag = s => `<div class="player"><span class="dot ${s ? 'n' : 'b'}"></span><b>${esc(names[s].n)}</b> <small>${names[s].r}</small><time data-clk="${s}"></time></div>`;
+  app.innerHTML = `<div class="review"><header class="top"><a class="back" href="#/partie/${p.g.id}">‹ Bilan</a><span class="refine"></span></header>
+    ${tag(1 - me)}<div class="bw"><div class="board"></div><span class="badge"></span></div>
+    <div class="eval"><i></i><span></span></div>${tag(me)}
+    <section class="coach" aria-live="polite"></section>
+    <div class="moves"></div><div class="g"></div>
+    <nav><button data-n="first" aria-label="Début">⇤</button><button data-n="prev" aria-label="Coup précédent">‹</button><button data-n="next" aria-label="Coup suivant">›</button><button data-n="err" class="wide">Erreur suivante</button></nav></div>`;
+  const cg = board($('.board'), p);
+  document.body.classList.add('fixed');
+  const old = leave; leave = () => { old?.(); document.body.classList.remove('fixed'); removeEventListener('keydown', keys); removeEventListener('resize', size); };
+
+  const evalText = (l, black) => {
+    if (l.over === 'mat') return black ? '1-0' : '0-1';
+    const s = black ? -1 : 1;
+    return l.mate !== undefined ? `${l.mate * s > 0 ? '' : '−'}M${Math.abs(l.mate)}` : `${l.cp * s > 0 ? '+' : l.cp * s < 0 ? '−' : ''}${num(Math.abs(l.cp) / 100)}`;
+  };
+  const badge = (sq, cls) => {
+    const b = $('.badge');
+    if (!sq) { b.hidden = true; return; }
+    let f = sq.charCodeAt(0) - 97, r = 8 - +sq[1];
+    if (me) { f = 7 - f; r = 7 - r; }
+    b.hidden = false; b.style.cssText = `left:${Math.min(94.5, (f + 1) * 12.5 - 1)}%;top:${Math.max(2.5, r * 12.5 + 1)}%;background:${CLASSES[cls].couleur}`; b.textContent = CLASSES[cls].signe;
+  };
+  const arrow = u => [{ orig: u.slice(0, 2), dest: u.slice(2, 4), brush: 'green' }];
+  const setBoard = (fen, last, shapes, color) => {
+    cg.set({ fen, lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] : [], check: new Chess(fen).isCheck(), drawable: { autoShapes: shapes } });
+    $('.board').style.setProperty('--last', color || '#f7ec74');
+  };
+
+  function show() {
+    p.at = at;
+    const nav = q => $(`[data-n="${q}"]`), coach = $('.coach');
+    if (line) {
+      const m = line.moves[line.i - 1];
+      setBoard(m ? m.fen : line.base, m?.uci, [], '#749bbf'); badge(null);
+      coach.innerHTML = `<div class="head"><b>${line.title}</b><button class="link" data-x>Revenir à la partie</button></div>
+        <p class="line">${line.moves.map((x, i) => `<button data-l="${i + 1}" ${i + 1 === line.i ? 'aria-current="true"' : ''}>${fig(x.san)}</button>`).join('')}</p>`;
+      $('[data-x]').onclick = () => { line = null; show(); };
+      coach.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { line.i = +b.dataset.l; show(); });
+      nav('prev').disabled = nav('first').disabled = !line.i; nav('next').disabled = line.i >= line.moves.length;
+      $('.eval').classList.add('off');
+      return;
+    }
+    const ply = p.plies[at - 1], m = p.marks[at - 1], ev = p.ev[at][0], black = p.fens[at].split(' ')[1] === 'b';
+    const bad = m && BAD.has(m.cls), other = m && m.best && m.best !== ply.uci && !['book', 'forced'].includes(m.cls);
+    setBoard(p.fens[at], ply?.uci, bad ? arrow(m.best) : [], m && CLASSES[m.cls].couleur);
+    m ? badge(ply.uci.slice(2, 4), m.cls) : badge(null);
+    const white = black ? 1 - winProb(ev) : winProb(ev);
+    $('.eval').classList.remove('off'); $('.eval').classList.toggle('flip', !!me);
+    $('.eval i').style.transform = `scaleX(${Math.max(0.02, Math.min(0.98, white))})`;
+    $('.eval span').textContent = evalText(ev, black); $('.eval span').className = white >= 0.5 ? 'w' : 'b';
+    for (const s of [0, 1]) { const i = at - 1 - ((at - 1) % 2 === s ? 0 : 1); $(`[data-clk="${s}"]`).textContent = p.clocks[i] || ''; }
+
+    if (!m) coach.innerHTML = `<div class="head"><b>Position de départ</b></div><p>Avance avec la flèche, ou saute directement à ta première erreur.</p>`;
+    else {
+      const mine = (at - 1) % 2 === me;
+      const text = explain(ply, m, p.ev[at - 1][0], ev, p.plies[at - 2], mine);
+      coach.innerHTML = `<div class="head">${icon(m.cls, 'big')}<span><b class="mv">${fig(ply.san)}</b> <span style="color:${CLASSES[m.cls].couleur}">${CLASSES[m.cls].nom}</span><small>${mine ? 'Ton coup' : 'Coup adverse'}</small></span></div>
+        <p>${text.map(rich).join(' ')}</p>
+        <div class="acts">${other ? `<button data-line="best">Meilleure suite ${fig(san(ply.before, m.best))}</button>` : ''}${bad && ev.pv?.length ? '<button data-line="punish">Pourquoi c’est mauvais</button>' : ''}${m.cls === 'brilliant' || m.cls === 'great' ? '<button data-line="punish">Voir la suite</button>' : ''}</div>`;
+      coach.querySelectorAll('[data-line]').forEach(b => b.onclick = () => {
+        const best = b.dataset.line === 'best', base = best ? ply.before : ply.after;
+        const pv = best ? p.ev[at - 1][0].pv : ev.pv;
+        line = { title: best ? 'Meilleure suite' : b.textContent === 'Voir la suite' ? 'La suite' : 'Comment le punir', moves: sanLine(base, pv), base, i: 1 };
+        show();
+      });
+    }
+    coach.scrollTop = 0;
+    nav('prev').disabled = nav('first').disabled = !at; nav('next').disabled = at >= n;
+    nav('err').disabled = nextErr() < 0;
+    const cm = $('.moves [aria-current]'); cm?.removeAttribute('aria-current');
+    const nm = $(`.moves [data-i="${at}"]`);
+    if (nm) { nm.setAttribute('aria-current', 'true'); const b = $('.moves'); b.scrollLeft = nm.offsetLeft - b.clientWidth / 2 + nm.offsetWidth / 2; }
+    const u = $('.graph u'); if (u) u.style.left = at / n * 100 + '%';
+  }
+  const nextErr = () => p.marks.findIndex((m, i) => i >= at && i % 2 === me && BAD.has(m.cls));
+  const redraw = () => {
+    $('.moves').innerHTML = p.plies.map((x, i) => `${i % 2 ? '' : `<span>${i / 2 + 1}.</span>`}<button data-i="${i + 1}" ${['best', 'excellent', 'good', 'forced', 'book'].includes(p.marks[i].cls) ? '' : `style="color:${CLASSES[p.marks[i].cls].couleur}"`}>${fig(x.san)}</button>`).join('');
+    $('.g').innerHTML = graph(p, at);
+    onGraph($('.graph'), p, i => { line = null; if (i !== at) { at = i; show(); } });
+    if (!line) show();
+  };
+  $('.moves').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { line = null; at = +b.dataset.i; show(); } };
+  function act(k) {
+    if (line && k !== 'err') { line.i = k === 'first' ? 0 : Math.max(0, Math.min(line.moves.length, line.i + (k === 'next' ? 1 : -1))); return show(); }
+    line = null;
+    if (k === 'first') at = 0; else if (k === 'prev') at = Math.max(0, at - 1); else if (k === 'next') at = Math.min(n, at + 1);
+    else { const e = nextErr(); if (e >= 0) at = e + 1; }
+    show();
+  }
+  $('nav').onclick = e => { const b = e.target.closest('[data-n]'); if (b && !b.disabled) act(b.dataset.n); };
+  const keys = e => { const k = { ArrowLeft: 'prev', ArrowRight: 'next', Home: 'first' }[e.key]; if (k) { e.preventDefault(); act(k); } };
+  addEventListener('keydown', keys);
+  const size = () => cg.redrawAll();
+  addEventListener('resize', size);
+  redraw(); scrollTo(0, 0);
+  return { update: redraw, progress: (left, total) => { const e = $('.review .refine'); if (e) e.textContent = left ? `Affinage ${Math.round((1 - left / total) * 100)} %` : ''; } };
+}
+
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.();
+route();
