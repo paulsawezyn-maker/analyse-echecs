@@ -151,7 +151,13 @@ export function classify(plies, lines, book) {
       if (b1.mate === undefined && next.mate > 0 && next.mate <= 3 && !(loss > 0.20)) r.cls = 'mistake';
 
       if (next.over === 'pat' && before > 0.7) r.cls = 'blunder';
-      else if ((r.cls === 'mistake' || r.cls === 'blunder') && prev && (prev.loss >= 0.10 || (mateFor && b1.mate <= 3)) && before >= 0.6 && after >= 0.4) r.cls = 'miss';
+      else {
+        const bad = r.cls === 'mistake' || r.cls === 'blunder';
+        const chance = prev && (prev.loss >= 0.10 || (mateFor && b1.mate <= 3));
+        if (bad && chance && (r.cls === 'blunder' ? before >= 0.55 : before >= 0.6 && after >= 0.4)) r.cls = 'miss';
+        // Gaffe : le coup coûte vraiment du matériel (ou un mat). Sinon, même coûteux, chess.com parle d'erreur.
+        else if (r.cls === 'blunder' && !(next.mate > 0) && materialAfter(p.before, [p.uci, ...(next.pv || [])], c.turn(), 7) > -2) r.cls = 'mistake';
+      }
 
       if ((r.cls === 'best' || (r.cls === 'excellent' && loss <= 0.01)) && b2) {
         const second = winProb(b2);
