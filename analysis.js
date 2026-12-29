@@ -177,7 +177,7 @@ function sacrifice(p) {
   if (!m || m.promotion || c0.isGameOver()) return null;
   const taken = m.captured ? VAL[m.captured] : 0;
   const cap = bestCapture(c0);
-  if (!cap.gain || cap.piece === 'p' || cap.gain - taken < 2) return null;
+  if (!cap.gain || cap.piece === 'p' || cap.gain - taken < 1) return null; // une pièce contre deux pions suffit
   // La pièce était déjà perdue avant le coup : ce n'est pas une offre.
   const was = withTurn(p.before, color === 'w' ? 'b' : 'w');
   if (was && cap.sq !== m.to) {
@@ -251,6 +251,14 @@ function state(w) {
   return 'perdante';
 }
 
+// Ce que rapporte le sacrifice, si l'adversaire l'accepte et que la réponse reprend aussitôt du matériel.
+function sacPoint(p, r, next) {
+  const [take, back] = next.pv || [];
+  if (!take || !back || take.slice(2, 4) !== r.sac.sq) return '';
+  const d = describeMove(p.after, take), e = d && describeMove(d.c.fen(), back);
+  return e?.m.captured && VAL[e.m.captured] >= 3 ? `Si {${d.m.san}}, alors {${e.m.san}} prend ${LE[e.m.captured]}.` : '';
+}
+
 // mine : le coup est-il celui de l'utilisateur ? {x} dans le texte = coup à afficher en notation.
 export function explain(p, r, line, next, prevPly, mine) {
   const poss = mine ? TON : SON, tu = mine;
@@ -266,7 +274,7 @@ export function explain(p, r, line, next, prevPly, mine) {
   if (r.cls === 'book') return [`Coup de théorie : ${r.opening}.`];
   if (r.cls === 'forced') return ['C’était le seul coup légal.'];
   if (r.cls === 'brilliant') return [`${Tu} ${v('laisses', 'laisse')} ${poss[r.sac.piece]} en prise en ${r.sac.sq}, et c’est justifié : la position reste ${state(r.after)}.`,
-    next.mate < 0 ? `La suite mène au mat en ${-next.mate}.` : 'Déroule la suite pour voir ce que rapporte le sacrifice.'];
+    next.mate < 0 ? `La suite mène au mat en ${-next.mate}.` : sacPoint(p, r, next) || 'Déroule la suite pour voir ce que rapporte le sacrifice.'];
 
   const good = !BAD.has(r.cls);
   if (good) {
