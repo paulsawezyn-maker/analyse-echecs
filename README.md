@@ -5,8 +5,8 @@ App web installable (iPhone : Safari, Partager, « Sur l'écran d'accueil ») qu
 ## Comment les coups sont notés
 
 - Deux passes de Stockfish 19 (version légère) : 150 000 nœuds par position, puis 1 million en arrière-plan.
-- Chaque évaluation devient une probabilité de gain. La perte de probabilité donne la note : excellent (2 % au plus), bon (5 %), imprécision (10 %), erreur (20 %), gaffe au-delà.
-- Brillant : bon coup qui laisse vraiment une pièce en prise. Très bon coup : le seul qui tient la position. Occasion ratée : erreur adverse non exploitée.
+- Chaque évaluation devient une probabilité de gain. La perte de probabilité donne la note : excellent (2 % au plus), bon (6 %), imprécision (9 %), erreur (20 %), gaffe au-delà.
+- Brillant : bon coup qui laisse vraiment une pièce en prise. Très bon coup : nettement meilleur que tous les autres, surtout s'il punit une erreur. Occasion ratée : erreur adverse non exploitée.
 - La précision est une formule ajustée sur des parties dont chess.com publie la précision. Écart moyen : environ 3,5 points. Ce n'est pas la formule de chess.com.
 
 ## Fichiers

@@ -128,7 +128,7 @@ export function classify(plies, lines, book) {
     const prev = out[i - 1];
     const r = { before, after: isBest ? Math.max(after, before) : after, loss, best: b1.pv[0] };
     const opening = book && book[p.after.split(' ').slice(0, 2).join(' ')];
-    if (inBook && opening) r.opening = opening; else inBook = false;
+    if (inBook && opening !== undefined && book) r.opening = opening || prev?.opening || 'début classique'; else inBook = false;
 
     const mateFor = b1.mate !== undefined && b1.mate > 0;
     const mateNow = next.over === 'mat' || (next.mate !== undefined && next.mate <= 0);
@@ -138,14 +138,18 @@ export function classify(plies, lines, book) {
     else {
       if (isBest || next.over === 'mat') r.cls = 'best';
       else if (loss <= 0.02) r.cls = 'excellent';
-      else if (loss <= 0.05) r.cls = 'good';
-      else if (loss <= 0.10) r.cls = 'inaccuracy';
+      else if (loss <= 0.06) r.cls = 'good';
+      else if (loss <= 0.09) r.cls = 'inaccuracy';
       else if (loss <= 0.20) r.cls = 'mistake';
       else r.cls = 'blunder';
 
       // Un mat raté dans une position toujours gagnante n'est pas une gaffe.
       if (mateFor && !mateNow && after > 0.9 && BAD.has(r.cls)) r.cls = 'good';
       // Occasion ratée : l'adversaire vient de se tromper, on n'en profite pas, sans être perdu pour autant.
+      // Mat court raté ou permis : signalé même si la partie était déjà jouée.
+      if (mateFor && b1.mate <= 3 && !mateNow && after > 0.6) r.cls = 'miss';
+      if (b1.mate === undefined && next.mate > 0 && next.mate <= 3 && !(loss > 0.20)) r.cls = 'mistake';
+
       if (next.over === 'pat' && before > 0.7) r.cls = 'blunder';
       else if ((r.cls === 'mistake' || r.cls === 'blunder') && prev && (prev.loss >= 0.10 || (mateFor && b1.mate <= 3)) && before >= 0.6 && after >= 0.4) r.cls = 'miss';
 
@@ -154,9 +158,10 @@ export function classify(plies, lines, book) {
         const sac = sacrifice(p);
         if (sac && after >= 0.5 && second < 0.97) { r.cls = 'brilliant'; r.sac = sac; }
         else if (r.cls === 'best') {
-          const recapture = i > 0 && plies[i - 1].uci.slice(2, 4) === p.uci.slice(2, 4) && c.get(p.uci.slice(2, 4));
-          const easy = c.get(p.uci.slice(2, 4)) && exchange(new Chess(p.before), p.uci.slice(2, 4)).gain >= 2;
-          if (before - second >= 0.15 && before >= 0.4 && second < 0.9 && !recapture && !easy) r.cls = 'great';
+          // Punir une erreur adverse compte plus facilement que tenir une position calme.
+          const gap = before - second, punish = prev && prev.loss >= 0.08;
+          const to = p.uci.slice(2, 4), recapture = prev && plies[i - 1].uci.slice(2, 4) === to && new Chess(plies[i - 1].before).get(to);
+          if (!recapture && gap >= (punish ? 0.10 : 0.20) && before >= 0.3 && second < 0.9) r.cls = 'great';
         }
       }
     }
@@ -266,7 +271,7 @@ export function explain(p, r, line, next, prevPly, mine) {
   const good = !BAD.has(r.cls);
   if (good) {
     if (next.mate !== undefined && next.mate < 0) parts.push(`Mat forcé en ${-next.mate}.`);
-    else if (r.cls === 'great') parts.push(`Le seul coup qui garde une position ${state(r.after)} : les autres étaient nettement moins bons.`);
+    else if (r.cls === 'great') parts.push(`De loin le meilleur coup : la position reste ${state(r.after)}.`);
     const f = fork(p.before, p.uci);
     if (f) parts.push(`Fourchette : ${poss[played.m.piece]} attaque ${list(f.slice(0, 3).map(t => LE[t]))}.`);
     else if (played.m.captured) {
