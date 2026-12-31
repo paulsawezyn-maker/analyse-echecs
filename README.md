@@ -7,6 +7,13 @@ App web installable (iPhone : Safari, Partager, « Sur l'écran d'accueil ») qu
 - Dans la revue, toute pièce peut être déplacée : le coup ouvre une variante, évaluée et notée avec les mêmes règles que la partie.
 - La liste se met à jour seule quand l'app est ouverte. Chess.com garde sa réponse en cache environ 5 minutes (mesuré le 31/12/2026) : une partie peut donc arriver avec ce retard.
 
+## Entraîneur d'ouvertures
+
+- Défense française : 33 variantes, chaque coup des noirs est expliqué. L'entraîneur joue les blancs, d'abord en montrant les coups, puis de mémoire.
+- Révisions à 1, 3, 7, 14, 30 puis 60 jours. Une faute ramène la variante au lendemain. La progression reste sur le téléphone.
+- Fréquences : 13 512 parties de la [base Lichess](https://database.lichess.org/) (CC0), novembre 2026, joueurs classés 1000 à 1600. Coups vérifiés avec Stockfish ; le répertoire garde parfois un coup un peu moins bien noté mais plus simple à retenir.
+- Pour ajouter une ouverture : `repertoire.js` (contenu) ; `trainer.js` contient les écrans.
+
 ## Comment les coups sont notés
 
 - Deux passes de Stockfish 19 (version légère) : 150 000 nœuds par position, puis 1 million en arrière-plan.

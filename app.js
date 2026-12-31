@@ -2,6 +2,7 @@ import { Chess } from './lib/chess.js';
 import { Chessground } from './lib/chessground.min.js';
 import { VERSION, CLASSES, BAD, classify, accuracy, explain, san, sanLine, terminalLine, winProb } from './analysis.js';
 import { Pool } from './engine.js';
+import { ouvertures, sortie } from './trainer.js';
 import { get, put, allSummaries, archives, month } from './store.js';
 
 const QUICK = 150000, DEEP = 1000000;
@@ -38,10 +39,12 @@ function route() {
   const user = pref.get('pseudo'), [, page, id, sub] = location.hash.split('/');
   if (!user) return welcome();
   if (page === 'partie' && id) return game(id, sub === 'coups');
+  if (page === 'ouvertures') { leave = ouvertures({ app, $, esc, fig, rich, icon, pool, pref, tabs, go }, id, sub); return; }
   if (page === 'compte') return welcome(user);
   return home(user);
 }
 addEventListener('hashchange', route);
+const tabs = on => `<div class="tabs"><a href="#/" ${on === 'parties' ? 'aria-current="page"' : ''}>Parties</a><a href="#/ouvertures" ${on === 'ouvertures' ? 'aria-current="page"' : ''}>Ouvertures</a></div>`;
 const go = h => { location.hash = h; };
 
 // --- Pseudo ----------------------------------------------------------------
@@ -140,7 +143,7 @@ async function home(user) {
       <span class="who"><b>${esc(op.n)}</b> <small>${op.r}</small><br><small>${TC[g.tc]} · ${white ? 'Blancs' : 'Noirs'} · ${r.t}</small></span>
       ${s ? `<span class="acc">${num(white ? s.w : s.b)}<small>précision</small></span>` : '<span class="todo">Analyser</span>'}</a>`;
   }
-  app.innerHTML = `<header class="top"><h1>Mes parties</h1><button class="link" data-c>${esc(user)}</button></header>
+  app.innerHTML = `<header class="top"><h1>Mes parties</h1><button class="link" data-c>${esc(user)}</button></header>${tabs('parties')}
     ${list.months.offline ? '<p class="note">Hors ligne : voici les parties déjà récupérées.</p>' : ''}
     <div class="chips" role="group" aria-label="Cadence">${['tout', ...kinds].map(k => `<button aria-pressed="${k === f}" data-f="${k}">${k === 'tout' ? 'Toutes' : TC[k]}</button>`).join('')}<button data-r aria-label="Actualiser">↻</button></div>
     <p class="stamp"></p>
@@ -295,6 +298,11 @@ function onGraph(el, p, f) {
 function summary(p) {
   const me = p.mine, sides = [me, 1 - me], names = [p.g.w, p.g.b];
   const r = result(names[me], names[1 - me]);
+  const out = sortie(p.plies, me);
+  const coup = i => `<b class="mv">${Math.floor(i / 2) + 1}${i % 2 ? '… ' : '.'}${fig(p.plies[i].san)}</b>`;
+  const rep = !out ? '' : `<div class="rep"><b>Ta défense française</b><p>${out.type === 'moi' ? `Tu as quitté ton répertoire avec ${coup(out.i)}. Il prévoit ${rich(`{${out.attendu.san}}`)}. ${rich(out.attendu.note)}`
+    : out.type === 'adverse' ? `Tu as suivi ton répertoire pendant ${out.suivis} coups. Ton adversaire en est sorti avec ${coup(out.i - 1)}.` : `Tu as suivi ton répertoire jusqu’au bout.`}</p>
+    ${out.type === 'moi' ? `<a class="btn ghost" href="#/ouvertures/l/${encodeURIComponent(out.attendu.lignes[0])}">Retravailler cette variante</a>` : ''}</div>`;
   const draw = () => {
     const y = scrollY;
     const cnt = (k, s) => p.marks.filter((m, i) => i % 2 === s && m.cls === k).length;
@@ -307,7 +315,7 @@ function summary(p) {
       <table><thead><tr><th></th>${sides.map(s => `<th>${esc(names[s].n)}<small>${names[s].r}</small></th>`).join('')}</tr></thead><tbody>
       <tr class="prec"><td>Précision</td>${sides.map(s => `<td><b class="${s ? 'n' : 'b'}">${p.acc[s] === null ? '–' : num(p.acc[s])}</b></td>`).join('')}</tr>
       ${Object.keys(CLASSES).filter(k => k !== 'forced' || cnt(k, 0) + cnt(k, 1)).map(k => `<tr><td>${icon(k)}${CLASSES[k].pluriel}</td>${sides.map(s => { const n = cnt(k, s); return `<td class="${n ? '' : 'zero'}" ${n ? `style="color:${CLASSES[k].couleur}"` : ''}>${s === me && n ? `<button data-k="${k}">${n}</button>` : n}</td>`; }).join('')}</tr>`).join('')}
-      </tbody></table><p class="refine" aria-live="polite"></p></section>`;
+      </tbody></table>${rep}<p class="refine" aria-live="polite"></p></section>`;
     onGraph($('.graph'), p, i => { start = i; go(`/partie/${p.g.id}/coups`); });
     app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { start = p.marks.findIndex((m, i) => i % 2 === me && m.cls === b.dataset.k) + 1; go(`/partie/${p.g.id}/coups`); });
     scrollTo(0, y); progress(...prog);
