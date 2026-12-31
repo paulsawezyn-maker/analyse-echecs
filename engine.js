@@ -8,6 +8,21 @@ export class Pool {
   analyse(fen, nodes, group) {
     return new Promise((ok, ko) => { this.queue.push({ fen, nodes, group, ok, ko }); this.pump(); });
   }
+  // Position que l'utilisateur regarde : passe devant la file, quitte à remettre un calcul de fond à plus tard.
+  urgent(fen, nodes, group) {
+    return new Promise((ok, ko) => {
+      this.requeue({ fen, nodes, group, ok, ko, urgent: true });
+      this.pump();
+      if (this.workers.some(w => w.ready && !w.job) || this.workers.some(w => w.job?.again)) return;
+      const w = this.workers.find(x => x.job && !x.job.urgent && !x.job.dead);
+      if (w && this.queue[0]?.urgent) { w.job.again = true; w.postMessage('stop'); }
+    });
+  }
+  // Avant les calculs de fond, après les urgences déjà en attente.
+  requeue(j) {
+    const i = this.queue.findIndex(x => !x.urgent);
+    this.queue.splice(i < 0 ? this.queue.length : i, 0, j);
+  }
   cancel(group) {
     this.queue = this.queue.filter(j => j.group !== group);
     for (const w of this.workers) if (w.job?.group === group) { w.job.dead = true; w.postMessage('stop'); }
@@ -33,7 +48,8 @@ export class Pool {
         if (m && w.lines) w.lines[m[1] - 1] = { [m[2]]: +m[3], pv: m[4].trim().split(' ').slice(0, 12) };
       } else if (l.startsWith('bestmove') && w.job) {
         const j = w.job; w.job = null;
-        if (!j.dead) w.lines[0] ? j.ok(w.lines) : j.ko(new Error('moteur'));
+        if (j.again && !j.dead) { j.again = false; this.requeue(j); }
+        else if (!j.dead) w.lines[0] ? j.ok(w.lines) : j.ko(new Error('moteur'));
         this.pump();
       }
     };

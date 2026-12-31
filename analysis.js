@@ -147,8 +147,8 @@ export function classify(plies, lines, book) {
       if (mateFor && !mateNow && after > 0.9 && BAD.has(r.cls)) r.cls = 'good';
       // Occasion ratée : l'adversaire vient de se tromper, on n'en profite pas, sans être perdu pour autant.
       // Mat court raté ou permis : signalé même si la partie était déjà jouée.
-      if (mateFor && b1.mate <= 3 && !mateNow && after > 0.6) r.cls = 'miss';
-      if (b1.mate === undefined && next.mate > 0 && next.mate <= 3 && !(loss > 0.20)) r.cls = 'mistake';
+      if (!isBest && mateFor && b1.mate <= 3 && !mateNow && after > 0.6) r.cls = 'miss';
+      if (!isBest && b1.mate === undefined && next.mate > 0 && next.mate <= 3 && !(loss > 0.20)) r.cls = 'mistake';
 
       if (next.over === 'pat' && before > 0.7) r.cls = 'blunder';
       else {

@@ -30,7 +30,8 @@ export async function allSummaries() {
 const API = 'https://api.chess.com/pub/player/';
 async function json(url) {
   let r;
-  try { r = await fetch(url); } catch { throw new Error('reseau'); }
+  // no-cache : redemande toujours à chess.com si la liste a changé, au lieu de relire la copie du téléphone.
+  try { r = await fetch(url, { cache: 'no-cache' }); } catch { throw new Error('reseau'); }
   if (r.status === 404) throw new Error('inconnu');
   if (!r.ok) throw new Error(r.status === 429 ? 'limite' : 'chesscom');
   return r.json();

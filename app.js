@@ -77,24 +77,57 @@ async function more() {
   const l = list, before = l.games.length;
   while (l.next < l.months.length && l.games.length < before + 15) l.games.push(...await month(l.user, l.months[l.next++]));
 }
-async function home(user, refresh) {
-  const sums = allSummaries();
-  if (refresh) list = null;
+// Nouvelles parties depuis le dernier chargement, sans vider la liste. Renvoie true s'il y en a.
+async function fresh() {
+  const l = list;
+  if (!l || l.busy) return false;
+  l.busy = true;
+  try {
+    const months = await archives(l.user), added = months.filter(m => !l.months.includes(m));
+    const got = (await Promise.all((added.length ? [...added, l.months[0]] : months.slice(0, 1)).filter(Boolean).map(m => month(l.user, m)))).flat();
+    const known = new Set(l.games.map(g => g.id)), neu = got.filter(g => !known.has(g.id));
+    l.games.unshift(...neu); l.months = months; l.next += added.length;
+    if (!months.offline) l.at = Date.now();
+    return neu.length > 0;
+  } finally { l.busy = false; }
+}
+const onHome = () => location.hash.length <= 2 && !!pref.get('pseudo');
+// L'iPhone garde l'app en mémoire : sans ça, la liste resterait celle de la dernière ouverture.
+async function check() {
+  if (document.hidden || !onHome() || !list) return;
+  const l = list;
+  try {
+    const neu = await fresh();
+    if (list !== l || !onHome()) return;
+    if (neu) home(l.user); else stamp();
+  } catch { /* prochain essai dans quelques secondes */ }
+}
+const stamp = () => { const e = $('.stamp'); if (e && list?.at) e.textContent = `Vérifié à ${new Date(list.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}, mise à jour automatique`; };
+document.addEventListener('visibilitychange', check);
+addEventListener('pageshow', e => { if (e.persisted) check(); });
+setInterval(check, 15000);
+
+async function home(user) {
+  leave?.(); leave = null;
+  const sums = allSummaries(), stale = !!list && Date.now() - (list.at || 0) > 5000;
   if (!list) {
     app.innerHTML = `<header class="top"><h1>Mes parties</h1></header><p class="note">Récupération de tes parties…</p>`;
     try {
       const l = { user, months: await archives(user), next: 0, games: [] };
       list = l; await more();
+      if (!l.months.offline) l.at = Date.now();
     } catch (e) {
       list = null;
       if (location.hash.length > 2) return;
       app.innerHTML = `<header class="top"><h1>Mes parties</h1></header><p class="note">${errText(e)}</p><div class="pad"><button class="btn main" data-r>Réessayer</button><button class="btn ghost" data-c>Changer de pseudo</button></div>`;
-      $('[data-r]').onclick = () => home(user, true); $('[data-c]').onclick = () => go('/compte');
+      $('[data-r]').onclick = () => home(user); $('[data-c]').onclick = () => go('/compte');
       return;
     }
     if (location.hash.length > 2) return;
   }
-  const done = await sums, f = pref.get('filtre', 'tout');
+  const done = await sums;
+  if (!onHome()) return;
+  const f = pref.get('filtre', 'tout');
   const kinds = ['blitz', 'rapid', 'bullet', 'daily'].filter(k => list.games.some(g => g.tc === k));
   const shown = list.games.filter(g => f === 'tout' || g.tc === f);
   let day = '', rows = '';
@@ -110,10 +143,16 @@ async function home(user, refresh) {
   app.innerHTML = `<header class="top"><h1>Mes parties</h1><button class="link" data-c>${esc(user)}</button></header>
     ${list.months.offline ? '<p class="note">Hors ligne : voici les parties déjà récupérées.</p>' : ''}
     <div class="chips" role="group" aria-label="Cadence">${['tout', ...kinds].map(k => `<button aria-pressed="${k === f}" data-f="${k}">${k === 'tout' ? 'Toutes' : TC[k]}</button>`).join('')}<button data-r aria-label="Actualiser">↻</button></div>
+    <p class="stamp"></p>
     ${rows || '<p class="note">Aucune partie dans cette cadence pour les mois chargés.</p>'}
     ${list.next < list.months.length ? '<div class="pad"><button class="btn ghost" data-m>Parties plus anciennes</button></div>' : ''}`;
   $('[data-c]').onclick = () => go('/compte');
-  $('[data-r]').onclick = () => home(user, true);
+  $('[data-r]').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; $('.stamp').textContent = 'Recherche de nouvelles parties…';
+    try { await fresh(); } catch (x) { if (b.isConnected) { $('.stamp').textContent = errText(x); b.disabled = false; } return; }
+    if (onHome()) home(user);
+  };
+  stamp();
   app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { pref.set('filtre', b.dataset.f); home(user); });
   $('[data-m]')?.addEventListener('click', async e => {
     e.target.disabled = true; e.target.textContent = 'Chargement…';
@@ -126,6 +165,7 @@ async function home(user, refresh) {
   const keep = () => { homeY = scrollY; };
   addEventListener('scroll', keep, { passive: true });
   leave = () => removeEventListener('scroll', keep);
+  if (stale) check();
 }
 let homeY = 0;
 const isWhite = g => g.w.n.toLowerCase() === pref.get('pseudo');
@@ -232,8 +272,9 @@ function refine(p, alive, view) {
   }, () => {});
 }
 
-function board(el, p) {
-  return Chessground(el, { orientation: p.mine ? 'black' : 'white', viewOnly: true, coordinates: true, fen: p.fens[0], animation: { duration: 180 }, drawable: { enabled: false, visible: true }, highlight: { lastMove: true, check: true } });
+function board(el, p, moved) {
+  return Chessground(el, { orientation: p.mine ? 'black' : 'white', viewOnly: !moved, coordinates: true, fen: p.fens[0],
+    movable: { free: false, showDests: true, events: { after: moved } }, premovable: { enabled: false }, draggable: { showGhost: true }, animation: { duration: 180 }, drawable: { enabled: false, visible: true }, highlight: { lastMove: true, check: true } });
 }
 
 // Courbe d'avantage : blanc en bas, comme sur chess.com.
@@ -281,18 +322,20 @@ let start = null; // coup à ouvrir en arrivant sur la revue
 // --- Coup par coup ---------------------------------------------------------
 function review(p) {
   const names = [p.g.w, p.g.b], me = p.mine, n = p.plies.length;
-  let at = start ?? p.at ?? 0, line = null; // line : { title, moves, i, base }
+  let at = start ?? p.at ?? 0;
+  // Variante affichée : { title, moves, i, base, from, own }. from = position de la partie d'où elle part, own = jouée par l'utilisateur.
+  let line = null;
   start = null;
   const tag = s => `<div class="player"><span class="dot ${s ? 'n' : 'b'}"></span><b>${esc(names[s].n)}</b> <small>${names[s].r}</small><time data-clk="${s}"></time></div>`;
   app.innerHTML = `<div class="review"><header class="top"><a class="back" href="#/partie/${p.g.id}">‹ Bilan</a><span class="refine"></span></header>
-    ${tag(1 - me)}<div class="bw"><div class="board"></div><span class="badge"></span></div>
+    ${tag(1 - me)}<div class="bw"><div class="board"></div><span class="badge"></span><div class="promo" hidden></div></div>
     <div class="eval"><i></i><span></span></div>${tag(me)}
     <section class="coach" aria-live="polite"></section>
     <div class="moves"></div><div class="g"></div>
     <nav><button data-n="first" aria-label="Début">⇤</button><button data-n="prev" aria-label="Coup précédent">‹</button><button data-n="next" aria-label="Coup suivant">›</button><button data-n="err" class="wide">Erreur suivante</button></nav></div>`;
-  const cg = board($('.board'), p);
+  const cg = board($('.board'), p, (a, b) => moved(a, b));
   document.body.classList.add('fixed');
-  const old = leave; leave = () => { old?.(); document.body.classList.remove('fixed'); removeEventListener('keydown', keys); removeEventListener('resize', size); };
+  const old = leave; leave = () => { old?.(); pool.cancel('var'); pool.cancel('var+'); document.body.classList.remove('fixed'); removeEventListener('keydown', keys); removeEventListener('resize', size); };
 
   const evalText = (l, black) => {
     if (l.over === 'mat') return black ? '1-0' : '0-1';
@@ -307,36 +350,121 @@ function review(p) {
     b.hidden = false; b.style.cssText = `left:${Math.min(94.5, (f + 1) * 12.5 - 1)}%;top:${Math.max(2.5, r * 12.5 + 1)}%;background:${CLASSES[cls].couleur}`; b.textContent = CLASSES[cls].signe;
   };
   const arrow = u => [{ orig: u.slice(0, 2), dest: u.slice(2, 4), brush: 'green' }];
-  const setBoard = (fen, last, shapes, color) => {
-    cg.set({ fen, lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] : [], check: new Chess(fen).isCheck(), drawable: { autoShapes: shapes } });
-    $('.board').style.setProperty('--last', color || '#f7ec74');
+  const setBoard = (fen, last, shapes, tint) => {
+    const c = new Chess(fen), color = c.turn() === 'w' ? 'white' : 'black', dests = new Map();
+    for (const m of c.moves({ verbose: true })) dests.set(m.from, [...(dests.get(m.from) || []), m.to]);
+    $('.promo').hidden = true;
+    cg.cancelMove();
+    cg.set({ fen, turnColor: color, movable: { color, dests }, lastMove: last ? [last.slice(0, 2), last.slice(2, 4)] : [], check: c.isCheck(), drawable: { autoShapes: shapes } });
+    $('.board').style.setProperty('--last', tint || '#f7ec74');
   };
 
-  function show() {
+  const showEval = (ev, black) => {
+    const white = black ? 1 - winProb(ev) : winProb(ev);
+    $('.eval').classList.remove('off'); $('.eval').classList.toggle('flip', !!me);
+    $('.eval i').style.transform = `scaleX(${Math.max(0.02, Math.min(0.98, white))})`;
+    $('.eval span').textContent = evalText(ev, black); $('.eval span').className = white >= 0.5 ? 'w' : 'b';
+  };
+
+  // --- Variantes : évaluations calculées à la demande, gardées tant que la partie est ouverte.
+  const evs = p.varEv ||= new Map(), asked = new Set();
+  const lineFen = i => i ? line.moves[i - 1].fen : line.base;
+  const evalOf = fen => { const g = p.fens.indexOf(fen); return g >= 0 ? p.ev[g] : evs.get(fen)?.l; };
+  function ask(fen, nodes, group) {
+    const key = nodes + fen;
+    if (asked.has(key) || p.fens.includes(fen) || evs.get(fen)?.nodes >= nodes) return;
+    const t = terminalLine(fen);
+    if (t) { evs.set(fen, { l: [t, null], nodes: Infinity }); return; }
+    asked.add(key);
+    pool.urgent(fen, nodes, group).then(l => {
+      asked.delete(key);
+      if (!(evs.get(fen)?.nodes > nodes)) evs.set(fen, { l, nodes });
+      if (line) show(true);
+    }, () => { asked.delete(key); });
+  }
+  function study() {
+    const fen = lineFen(line.i);
+    ask(fen, QUICK, 'var');
+    if (line.own && line.i) ask(lineFen(line.i - 1), QUICK, 'var');
+    if (study.fen !== fen) { // l'affinage ne sert qu'à la position regardée
+      pool.cancel('var+');
+      for (const k of asked) if (k.startsWith(DEEP + '')) asked.delete(k);
+      study.fen = fen;
+    }
+    if (evs.has(fen)) ask(fen, DEEP, 'var+');
+  }
+  // Note du coup affiché, avec les mêmes règles que pour la partie.
+  function lineMark() {
+    const from = line.from, cut = from > 30 ? from - 2 : 0;
+    const plies = [...p.plies.slice(cut, from), ...line.moves.slice(0, line.i).map((m, i) => ({ uci: m.uci, san: m.san, before: lineFen(i), after: m.fen }))];
+    const lines = [...p.ev.slice(cut, from + 1), ...line.moves.slice(0, line.i).map(m => evalOf(m.fen))];
+    // Une position pas encore évaluée empêche de noter ce coup, pas de noter les suivants.
+    let a = lines.length - 1;
+    while (a > 0 && lines[a - 1]) a--;
+    if (!lines.at(-1) || a >= plies.length) return null;
+    const ps = plies.slice(a);
+    return { m: classify(ps, lines.slice(a), cut || a ? null : book).at(-1), ply: ps.at(-1), prev: ps.at(-2), line: lines.at(-2)[0], ev: lines.at(-1)[0] };
+  }
+  function moved(from, to) {
+    const fen = line ? lineFen(line.i) : p.fens[at];
+    const c = new Chess(fen), piece = c.get(from);
+    if (piece?.type === 'p' && /[18]/.test(to[1])) return promote(piece.color, u => push(fen, from + to + u));
+    push(fen, from + to);
+  }
+  function promote(color, done) {
+    const el = $('.promo');
+    el.innerHTML = [['q', 'Dame', '♛'], ['r', 'Tour', '♜'], ['b', 'Fou', '♝'], ['n', 'Cavalier', '♞']].map(([k, t, s]) => `<button data-u="${k}" aria-label="${t}"><i class="fig ${color}">${s}\uFE0E</i></button>`).join('');
+    el.hidden = false;
+    el.onclick = e => { const b = e.target.closest('[data-u]'); el.hidden = true; b ? done(b.dataset.u) : show(); };
+  }
+  function push(fen, u) {
+    const [m] = sanLine(fen, [u]);
+    if (!m) return show();
+    if (line) {
+      if (line.moves[line.i]?.uci !== m.uci) { line.moves = [...line.moves.slice(0, line.i), m]; line.own = true; line.title = 'Ta variante'; }
+      line.i++;
+    } else if (p.plies[at]?.uci === m.uci) at++; // le coup de la partie : on avance simplement
+    else line = { title: 'Ta variante', moves: [m], base: fen, from: at, i: 1, own: true };
+    show();
+  }
+
+  function show(soft) { // soft : même position, une évaluation vient d'arriver
     p.at = at;
     const nav = q => $(`[data-n="${q}"]`), coach = $('.coach');
     if (line) {
-      const m = line.moves[line.i - 1];
-      setBoard(m ? m.fen : line.base, m?.uci, [], '#749bbf'); badge(null);
-      coach.innerHTML = `<div class="head"><b>${line.title}</b><button class="link" data-x>Revenir à la partie</button></div>
-        <p class="line">${line.moves.map((x, i) => `<button data-l="${i + 1}" ${i + 1 === line.i ? 'aria-current="true"' : ''}>${fig(x.san)}</button>`).join('')}</p>`;
+      const m = line.moves[line.i - 1], fen = lineFen(line.i), black = fen.split(' ')[1] === 'b';
+      study();
+      const ev = evalOf(fen)?.[0], k = line.own && m ? lineMark() : null, cls = k?.m.cls;
+      const shapes = k && BAD.has(cls) ? arrow(k.m.best) : [];
+      if (soft) cg.setAutoShapes(shapes);
+      else setBoard(fen, m?.uci, shapes);
+      $('.board').style.setProperty('--last', k ? CLASSES[cls].couleur : '#749bbf');
+      k ? badge(m.uci.slice(2, 4), cls) : badge(null);
+      if (ev) showEval(ev, black); else $('.eval').classList.add('off');
+      const mine = m && (m.color === 'b' ? 1 : 0) === me;
+      const say = k ? explain(k.ply, k.m, k.line, k.ev, k.prev, mine).map(rich).join(' ') : line.own && m ? 'Stockfish regarde ce coup…' : '';
+      const reply = ev?.pv?.[0], known = line.moves[line.i]?.uci === reply;
+      coach.innerHTML = `<div class="head">${k ? icon(cls, 'big') + `<span><b class="mv">${fig(m.san)}</b> <span style="color:${CLASSES[cls].couleur}">${CLASSES[cls].nom}</span><small>${line.title}</small></span>` : `<b>${line.title}</b>`}<button class="link" data-x>Revenir à la partie</button></div>
+        ${say ? `<p class="say">${say}</p>` : ''}
+        <p class="line">${line.moves.map((x, i) => `<button data-l="${i + 1}" ${i + 1 === line.i ? 'aria-current="true"' : ''}>${fig(x.san)}</button>`).join('')}</p>
+        ${reply && !known ? `<div class="acts"><button data-reply>Jouer le meilleur coup ${fig(san(fen, reply))}</button></div>` : ''}`;
+      const chip = $('.line [aria-current]');
+      if (chip) $('.line').scrollLeft = chip.offsetLeft - $('.line').clientWidth / 2 + chip.offsetWidth / 2;
+      $('[data-reply]')?.addEventListener('click', () => push(fen, reply));
       $('[data-x]').onclick = () => { line = null; show(); };
       coach.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { line.i = +b.dataset.l; show(); });
       nav('prev').disabled = nav('first').disabled = !line.i; nav('next').disabled = line.i >= line.moves.length;
-      $('.eval').classList.add('off');
+      if (!soft) coach.scrollTop = 0;
       return;
     }
     const ply = p.plies[at - 1], m = p.marks[at - 1], ev = p.ev[at][0], black = p.fens[at].split(' ')[1] === 'b';
     const bad = m && BAD.has(m.cls), other = m && m.best && m.best !== ply.uci && !['book', 'forced'].includes(m.cls);
     setBoard(p.fens[at], ply?.uci, bad ? arrow(m.best) : [], m && CLASSES[m.cls].couleur);
     m ? badge(ply.uci.slice(2, 4), m.cls) : badge(null);
-    const white = black ? 1 - winProb(ev) : winProb(ev);
-    $('.eval').classList.remove('off'); $('.eval').classList.toggle('flip', !!me);
-    $('.eval i').style.transform = `scaleX(${Math.max(0.02, Math.min(0.98, white))})`;
-    $('.eval span').textContent = evalText(ev, black); $('.eval span').className = white >= 0.5 ? 'w' : 'b';
+    showEval(ev, black);
     for (const s of [0, 1]) { const i = at - 1 - ((at - 1) % 2 === s ? 0 : 1); $(`[data-clk="${s}"]`).textContent = p.clocks[i] || ''; }
 
-    if (!m) coach.innerHTML = `<div class="head"><b>Position de départ</b></div><p>Avance avec la flèche, ou saute directement à ta première erreur.</p>`;
+    if (!m) coach.innerHTML = `<div class="head"><b>Position de départ</b></div><p>Avance avec la flèche, ou saute directement à ta première erreur. Tu peux aussi déplacer une pièce à tout moment pour essayer un autre coup.</p>`;
     else {
       const mine = (at - 1) % 2 === me;
       const text = explain(ply, m, p.ev[at - 1][0], ev, p.plies[at - 2], mine);
@@ -346,7 +474,7 @@ function review(p) {
       coach.querySelectorAll('[data-line]').forEach(b => b.onclick = () => {
         const best = b.dataset.line === 'best', base = best ? ply.before : ply.after;
         const pv = best ? p.ev[at - 1][0].pv : ev.pv;
-        line = { title: best ? 'Meilleure suite' : b.textContent === 'Voir la suite' ? 'La suite' : 'Comment le punir', moves: sanLine(base, pv), base, i: 1 };
+        line = { title: best ? 'Meilleure suite' : b.textContent === 'Voir la suite' ? 'La suite' : 'Comment le punir', moves: sanLine(base, pv), base, from: best ? at - 1 : at, i: 1 };
         show();
       });
     }
@@ -360,7 +488,7 @@ function review(p) {
   }
   const nextErr = () => p.marks.findIndex((m, i) => i >= at && i % 2 === me && BAD.has(m.cls));
   const redraw = () => {
-    $('.moves').innerHTML = p.plies.map((x, i) => `${i % 2 ? '' : `<span>${i / 2 + 1}.</span>`}<button data-i="${i + 1}" ${['best', 'excellent', 'good', 'forced', 'book'].includes(p.marks[i].cls) ? '' : `style="color:${CLASSES[p.marks[i].cls].couleur}"`}>${fig(x.san)}</button>`).join('');
+    $('.moves').innerHTML = p.plies.map((x, i) => `${i % 2 ? '' : `<span>${i / 2 + 1}.</span>`}<button data-i="${i + 1}" ${i + 1 === at ? 'aria-current="true"' : ''} ${['best', 'excellent', 'good', 'forced', 'book'].includes(p.marks[i].cls) ? '' : `style="color:${CLASSES[p.marks[i].cls].couleur}"`}>${fig(x.san)}</button>`).join('');
     $('.g').innerHTML = graph(p, at);
     onGraph($('.graph'), p, i => { line = null; if (i !== at) { at = i; show(); } });
     if (!line) show();

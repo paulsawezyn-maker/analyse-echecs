@@ -2,6 +2,11 @@
 
 App web installable (iPhone : Safari, Partager, « Sur l'écran d'accueil ») qui récupère les parties publiques d'un pseudo chess.com et les analyse coup par coup avec Stockfish, directement sur le téléphone. Aucun serveur, aucun compte, aucune donnée envoyée ailleurs que la demande de parties à chess.com.
 
+## Variantes et délai
+
+- Dans la revue, toute pièce peut être déplacée : le coup ouvre une variante, évaluée et notée avec les mêmes règles que la partie.
+- La liste se met à jour seule quand l'app est ouverte. Chess.com garde sa réponse en cache environ 5 minutes (mesuré le 31/12/2026) : une partie peut donc arriver avec ce retard.
+
 ## Comment les coups sont notés
 
 - Deux passes de Stockfish 19 (version légère) : 150 000 nœuds par position, puis 1 million en arrière-plan.
