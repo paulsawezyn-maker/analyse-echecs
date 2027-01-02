@@ -5,7 +5,7 @@ App web installable (iPhone : Safari, Partager, « Sur l'écran d'accueil ») qu
 ## Variantes et délai
 
 - Dans la revue, toute pièce peut être déplacée : le coup ouvre une variante, évaluée et notée avec les mêmes règles que la partie.
-- La liste se met à jour seule quand l'app est ouverte. Chess.com garde sa réponse en cache environ 5 minutes (mesuré le 31/12/2026) : une partie peut donc arriver avec ce retard.
+- La liste se met à jour seule quand l'app est ouverte. Chess.com sert des copies qui peuvent dater de 5 à plus de 20 minutes (mesuré). L'app lit donc deux adresses, la liste du mois et son fichier PGN, et garde la plus à jour.
 
 ## Entraîneur d'ouvertures
 

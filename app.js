@@ -3,7 +3,7 @@ import { Chessground } from './lib/chessground.min.js';
 import { VERSION, CLASSES, BAD, classify, accuracy, explain, san, sanLine, terminalLine, winProb } from './analysis.js';
 import { Pool } from './engine.js';
 import { ouvertures, sortie } from './trainer.js';
-import { get, put, allSummaries, archives, month } from './store.js';
+import { get, put, allSummaries, archives, month, uuid } from './store.js';
 
 const QUICK = 150000, DEEP = 1000000;
 const app = document.getElementById('app');
@@ -90,7 +90,7 @@ async function fresh() {
     // Autour d'un changement de mois, une partie peut encore arriver dans le mois précédent.
     const voir = new Set([...added, ...months.slice(0, added.length || new Date().getUTCDate() < 3 ? 2 : 1)]);
     const got = (await Promise.all([...voir].map(m => month(l.user, m)))).flat().sort((a, b) => b.end - a.end);
-    const known = new Set(l.games.map(g => g.id)), neu = got.filter(g => !known.has(g.id));
+    const known = new Set(l.games.map(uuid)), neu = got.filter(g => !known.has(uuid(g)));
     l.games.unshift(...neu); l.months = months; l.next += added.length;
     if (!months.offline) l.at = Date.now();
     return neu.length > 0;
@@ -139,7 +139,7 @@ async function home(user) {
   for (const g of shown) {
     const d = new Date(g.end * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
     if (d !== day) { rows += `<h2 class="day">${d}</h2>`; day = d; }
-    const white = isWhite(g), me = white ? g.w : g.b, op = white ? g.b : g.w, r = result(me, op), s = done[g.id];
+    const white = isWhite(g), me = white ? g.w : g.b, op = white ? g.b : g.w, r = result(me, op), s = done[g.id] || done[uuid(g)];
     rows += `<a class="game" href="#/partie/${g.id}">
       <span class="res ${r.k}">${r.s}</span>
       <span class="who"><b>${esc(op.n)}</b> <small>${op.r}</small><br><small>${TC[g.tc]} · ${white ? 'Blancs' : 'Noirs'} · ${r.t}</small></span>
@@ -186,7 +186,8 @@ let cur = null; // partie ouverte : { g, plies, fens, clocks, ev, deep, marks, m
 async function load(id) {
   if (cur?.g.id === id) return cur;
   let g = list?.games.find(x => x.id === id);
-  const saved = await get('bilans', id);
+  // Une partie d'abord lue dans le PGN change d'identifiant quand chess.com la publie complètement.
+  const saved = await get('bilans', id) || (g && await get('bilans', uuid(g)));
   g ||= saved?.g;
   if (!g) return null;
   const c = new Chess();
