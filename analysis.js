@@ -159,7 +159,7 @@ export function classify(plies, lines, book) {
         else if (r.cls === 'blunder' && !(next.mate > 0) && materialAfter(p.before, [p.uci, ...(next.pv || [])], c.turn(), 7) > -2) r.cls = 'mistake';
       }
 
-      if ((r.cls === 'best' || (r.cls === 'excellent' && loss <= 0.01)) && b2) {
+      if ((r.cls === 'best' || r.cls === 'excellent') && b2) {
         const second = winProb(b2);
         const sac = sacrifice(p);
         if (sac && after >= 0.5 && second < 0.97) { r.cls = 'brilliant'; r.sac = sac; }
