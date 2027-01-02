@@ -1,11 +1,11 @@
 // Répertoires d'ouvertures. Aucun accès à la page : testable avec Node.
 // Une ligne = [identifiant, nom, poids, coups]. Le texte entre parenthèses explique le coup qui précède ; {Nf6} = coup à afficher.
 // Une même position n'a qu'une explication : elle vaut pour toutes les lignes qui y passent.
-// Poids : part des françaises où la ligne se présente (13 512 parties Lichess de joueurs classés 1000-1600, novembre 2026).
+// Poids : part des parties (française, ou 1.d4) où la ligne se présente, chez des joueurs Lichess classés 1000-1600, novembre 2026.
 import { Chess } from './lib/chess.js';
 
 export const FRANCAISE = {
-  id: 'francaise', nom: 'Défense française', camp: 'b',
+  id: 'francaise', nom: 'Défense française', court: 'Française', camp: 'b', intro: 'Tu joues les noirs après 1.e4.', parties: '13 512',
   // Les premières à apprendre : structures de base et erreurs les plus courantes. Les autres suivent par fréquence.
   dabord: ['ech-fd3', 'av-cf3', 'cc3-cf3', 'av-fe2', 'fc4-fb3', 'ech-cc3-fg5', 'av-fd3', 'cc3-fg5', 'e5'],
   chapitres: [
@@ -57,6 +57,110 @@ export const FRANCAISE = {
         ['f4', 'Les blancs jouent f4', 3.2, `e4 e6 f4 d5 (Comme toujours : attaque e4.) e5 c5 (Prends de l’espace et empêche les blancs d’installer un centre tranquille avec {d4}.) Nf3 Nc6 (Contrôle d4, la case importante.) c3 Nh6 (Le cavalier vise f5, une case que les pions blancs ne peuvent pas facilement lui disputer.) d4 Qb6 (Ajoute un attaquant sur d4 : le plan habituel contre l’avance.)`],
         ['df3', 'Dame en f3', 1.7, `e4 e6 Qf3 d5 (Attaque e4 : la dame sortie si tôt ne change pas ton plan.) exd5 exd5 (Reprends : ta dame défend d5, et la dame blanche occupe la case du cavalier.) d4 Nf6 (Développe-toi et défends d5 encore une fois.) Bg5 Be7 (Annule le clouage, puis roque.)`],
         ['cc3-ech', 'Cc3 puis échange', 6.5, `e4 e6 Nc3 d5 (Même idée contre {Nc3} : attaque e4.) exd5 exd5 (Reprends du pion : sur {Qxd5}, le cavalier c3 prendrait ta dame.) Nf3 Nf6 (Développe et défends d5.) d4 Bb4 Bd2 O-O`],
+      ] },
+  ],
+};
+
+export const LONDRES = {
+  id: 'londres', nom: 'Système de Londres', court: 'Londres', camp: 'w', intro: 'Tu joues les blancs et tu commences par 1.d4.', parties: '58 085',
+  // Premiers coups d'un autre système : ne pas les compter comme un oubli dans le bilan d'une partie.
+  ailleurs: ['c2c4', 'b1c3', 'e2e4', 'e2e3', 'c1g5', 'g2g3', 'c2c3', 'b1d2'],
+  // D'abord les structures les plus fréquentes et les erreurs courantes, ensuite par fréquence.
+  dabord: ['ff5-fb5', 'fd6-re8', 'eng-dame', 'fg4-h4', 'ff5-cb4', 'cc6-fd6', 'g6-e4', 'g6-nbd7', 'c5-qb6-h3', 'b6', 'eng-d6', 'ff5-c4'],
+  chapitres: [
+    { nom: 'Le fou noir sort tôt', sous: 'Fou en f5 ou g4 avant …e6',
+      plan: 'Le fou de c8 ne protège plus b7. Joue {c4} puis {Qb3} pour viser b7 et d5. Si le fou est en g4, {Ne5} ou {h3} le font bouger.',
+      lignes: [
+        ['ff5-fb5', 'Fou en f5, clouage en b5', 0.5, `d4 (Tu occupes le centre et tu ouvres la route à ton fou de c1.) d5 Nf3 (Le cavalier contrôle e5, la case clé du Londres.) Nc6 Bf4 (Le coup du Londres : le fou sort avant {e3}, sinon il resterait enfermé.) Nf6 e3 (Tu soutiens d4 et tu ouvres la diagonale de ton autre fou.) Bf5 Bb5 (Le cavalier c6 est cloué devant son roi. Tu menaces {Ne5}, qui l’attaquerait une deuxième fois. C’est plus fort que {Bd3}.) e6 Ne5 (Deuxième attaquant sur c6. Les noirs doivent réagir tout de suite.) Bd6 Nxc6 (Les noirs ont oublié la menace : tu prends.) bxc6 Bxc6+ (Échec au roi et attaque de la tour a8 en même temps : tu gagnes la tour.)`],
+        ['ff5-a6', 'Fou en f5, …a6', 0.3, `d4 d5 Nf3 Nc6 Bf4 Nf6 e3 Bf5 Bb5 a6 Bxc6+ (Tu doubles ses pions c. Ils seront faibles toute la partie.) bxc6 c4 (Tu attaques d5 et tu empêches les noirs de se libérer avec {c5}.)`],
+        ['ff5-e6-fd3', 'Fou en f5, échange en d3', 0.4, `d4 d5 Nf3 Nc6 Bf4 Bf5 e3 (Toujours le même schéma : d4 est solide et ton fou de f1 peut sortir.) e6 Bd3 (Tu proposes l’échange du seul fou actif des noirs.) Bxd3 Qxd3 (Ta dame est bien placée et tu peux roquer.) Bd6 Bg3 (Garde ton fou. Si les noirs prennent, {hxg3} ouvre la colonne h pour ta tour.) Nf6 O-O (Ton roi est à l’abri. Ensuite : {Nbd2} et {c4}.)`],
+        ['ff5-fd3-cf6', 'Fou en f5, pions f doublés', 0.1, `d4 d5 Nf3 Nc6 Bf4 Bf5 e3 e6 Bd3 Nf6 Bxf5 (Tu prends : les noirs doivent reprendre du pion et abîment leur structure.) exf5 O-O (Roque d’abord. Ses pions f doublés ne partiront pas, tu as le temps.)`],
+        ['ff5-cb4', 'Fou en f5, saut en b4', 0.8, `d4 d5 Nf3 Nc6 Bf4 Bf5 e3 Nb4 Na3 (La menace était {Nxc2+}, avec échec et attaque de ta tour. Le cavalier protège c2.) e6 c3 (Tu chasses le cavalier : il a perdu du temps.) Nc6 Qb3 (Ta dame vise b7, que le fou ne garde plus.)`],
+        ['cc6-f6', 'Coup …f6', 1.3, `d4 d5 Nf3 Nc6 Bf4 f6 e3 (Les noirs veulent {g5} et {e5}. Ton centre est prêt.) g5 Bg3 (Le fou recule, mais le roi noir n’a plus d’abri.) h5 h3 (Le fou aura la case h2 si le pion avance encore.)`],
+        ['cc6-h6', 'Coup …h6', 0.5, `d4 d5 Nf3 Nc6 Bf4 h6 e3 (Les noirs ont perdu un temps. Continue ton développement.) Bf5 Bb5 (Le même clouage qu’avec le cavalier en f6, avec {Ne5} en vue.)`],
+        ['ff5-c4', 'Fou en f5, …c6', 0.1, `d4 d5 Nf3 Nf6 Bf4 Bf5 e3 (Ton centre tient, et {c4} arrive.) e6 c4 (Le fou noir a quitté c8 : c’est le moment d’attaquer d5 et de préparer {Qb3}.) c6 Nc3 (Tu ajoutes un attaquant sur d5.) Nbd7 Qb3 (Double cible : b7 et d5.) Qb6 c5 (Tu gagnes de l’espace et tu attaques sa dame.)`],
+        ['ff5-fb4', 'Fou en f5, échec en b4', 0.2, `d4 d5 Nf3 Nf6 Bf4 Bf5 e3 e6 c4 Bb4+ Nc3 (Tu pares l’échec en développant une pièce.) O-O Be2 (Prépare le roque avant d’attaquer : ton cavalier c3 est cloué.)`],
+        ['ff5-dxc4', 'Fou en f5, pion pris en c4', 0.2, `d4 d5 Nf3 Nf6 Bf4 Bf5 e3 e6 c4 dxc4 Bxc4 (Tu récupères le pion en développant ton fou.) Bd6 Bg3 (Ton fou recule sans quitter la diagonale.) O-O Nc3 (Tu contrôles e4. Ensuite : roque et {Qb3}.)`],
+        ['fg4-h3-prise', 'Fou en g4, échange en f3', 0.5, `d4 d5 Nf3 Nc6 Bf4 Nf6 e3 Bg4 h3 (Tu demandes au fou de choisir, et tu donnes la case h2 à ton propre fou.) Bxf3 Qxf3 (Tu as la paire de fous et ta dame est active.) e6 c3 (Tu protèges d4, que ta dame ne surveille plus.) Bd6 Nd2 (Développe-toi. Si les noirs prennent en f4, {Qxf4} met ta dame au centre du jeu.)`],
+        ['fg4-h3-fh5', 'Fou en g4, recul en h5', 0.7, `d4 d5 Nf3 Nc6 Bf4 Nf6 e3 Bg4 h3 Bh5 Nbd2 (Ce cavalier soutient l’autre : le clouage ne gêne plus.) e6 c3 (Le triangle c3, d4, e3 : la base solide du Londres.) Bd6 Bxd6 (Ici, échange. Ton pion est déjà en h3 : après {Bg3}, tu ne pourrais plus reprendre avec {hxg3}.) Qxd6 Qb3 (Le fou est parti en h5, donc b7 est sans défense.)`],
+        ['fg4-avant-cf6', 'Fou en g4, avant …Cf6', 0.4, `d4 d5 Nf3 Nc6 Bf4 Bg4 e3 (Reste dans ton schéma. {Ne5} ne marche pas ici : le cavalier c6 le prendrait.) e6 h3 (Le fou doit se décider.) Bxf3 Qxf3 (Paire de fous pour toi, et ta dame vise f7.) Bd6 Nc3 (Tu développes et tu regardes b5 et d5.)`],
+        ['fg4-prise-directe', 'Fou en g4, échange immédiat', 0.5, `d4 d5 Nf3 Nc6 Bf4 Bg4 e3 Bxf3 Qxf3 (Reprends de la dame : tes pions restent intacts et d5 est attaqué.) e6 c3 (Tu protèges d4, que le cavalier f3 ne garde plus.)`],
+        ['fg4-h4', 'Fou en g4 au deuxième coup', 1, `d4 d5 Nf3 Bg4 Ne5 (Le cavalier s’échappe en attaquant le fou. C’est mieux que {Bf4}.) Bh5 g4 (Tu poursuis le fou : il n’a presque plus de cases.) Bg6 h4 (Menace {h5}, qui enfermerait le fou.) f6 Nxg6 (Tu prends le fou et tu abîmes ses pions.) hxg6 Qd3 (Tu attaques g6, que rien ne protège bien.)`],
+        ['fg4-ff5', 'Fou en g4 puis f5', 0.4, `d4 d5 Nf3 Bg4 Ne5 Bf5 c4 (Le fou est sorti : attaque d5 et prépare {Qb3}.) e6 Nc3 (Un attaquant de plus sur d5.) Nf6 Qb3 (b7 et d5 sont visés en même temps.)`],
+        ['cf6-fg4-fh5', 'Fou en g4 avec …Cf6', 0.1, `d4 d5 Nf3 Nf6 Bf4 Bg4 Ne5 (Le cavalier attaque le fou et s’installe au centre.) Bh5 h3 (Prépare {g4}. Tout de suite, {g4} perdrait un pion, car le cavalier f6 garde la case.) e6 g4 (Maintenant le pion est soutenu.) Bg6 h4 (Menace {h5} : le fou n’aurait plus de case.)`],
+        ['cf6-fg4-ff5', 'Fou en g4 puis f5 avec …Cf6', 0.1, `d4 d5 Nf3 Nf6 Bf4 Bg4 Ne5 Bf5 e3 (Tu consolides d4 et tu ouvres la diagonale de ta dame vers g4.) e6 g4 (Ta dame soutient ce pion : tu chasses le fou.) Bg6 h4 (Menace {h5}, qui gagne le fou.) h6 Nxg6 (Tu prends, et les pions autour de son roi sont abîmés.)`],
+        ['c6-fg4', 'Coup …c6, fou en g4', 0.9, `d4 d5 Nf3 c6 Bf4 (Aucun besoin de changer : le fou sort avant {e3}.) Bg4 Ne5 (Même réflexe contre tout fou en g4, tant que rien ne peut prendre en e5.) Bh5 g4 (Aucun cavalier noir ne garde g4 : tu peux pousser tout de suite.) Bg6 h4 (Le fou est presque enfermé.)`],
+        ['c6-ff5', 'Coup …c6, fou en f5', 1.8, `d4 d5 Nf3 c6 Bf4 Bf5 e3 (Le schéma habituel, puis tu viseras b7.) e6 c4 (Fou sorti, donc {c4} et bientôt {Qb3}.) Nf6 Nc3`],
+        ['c6-cf6', 'Par 1…c6', 4, `d4 c6 Nf3 (Un coup utile partout. Les noirs vont presque toujours jouer {d5}.) d5 Bf4 Nf6 e3 (Te voilà dans ton schéma.) Bf5 c4 (Le fou est sorti : attaque d5 et prépare {Qb3}.)`],
+        ['ff5-fd6', 'Fou en f5, échange en d6', 5.7, `d4 d5 Nf3 Bf5 Bf4 (Installe ton fou. {c4} est aussi fort, mais tu le joueras juste après.) e6 e3 (Solide, et ton fou de f1 peut sortir.) Bd6 Bxd6 (Ici tu échanges, pour jouer {c4} sans perdre de temps.) Qxd6 c4 (Tu attaques d5. {Qb3} suivra contre b7.)`],
+        ['f6-2', 'Coup …f6 au deuxième coup', 1.1, `d4 d5 Nf3 f6 c4 (Ce coup affaiblit e6 et prive le cavalier g8 de sa case : attaque le centre tout de suite.) e6 Nc3 (Un attaquant de plus sur d5.)`],
+      ] },
+    { nom: 'Structure classique', sous: 'Les noirs jouent …e6',
+      plan: 'Fou en d3, cavalier en d2, puis {Ne5}, la case forte du Londres. Ensuite {f4} et l’attaque sur le roi noir. Si on prend ton fou en g3, {hxg3} t’ouvre la colonne h.',
+      lignes: [
+        ['fd6-re8', 'Le schéma de base', 0.1, `d4 d5 Nf3 Nf6 Bf4 (Le fou sort avant {e3} : c’est toute l’idée du Londres.) e6 e3 (Ton centre tient, et ton fou de f1 est libre.) Bd6 Bg3 (Laisse venir l’échange : {hxg3} ouvrirait la colonne h vers le roi noir.) O-O Bd3 (Le fou vise h7, devant le roi.) c5 c3 (Si les noirs prennent en d4, tu reprends avec un pion.) Nc6 Nbd2 (Le cavalier soutient l’autre et prépare {Ne5}.) Re8 Ne5 (La case forte. Ensuite {f4} pour le soutenir, puis l’attaque.)`],
+        ['fd6-b6', 'Le schéma de base, …b6', 0.1, `d4 d5 Nf3 Nf6 Bf4 e6 e3 Bd6 Bg3 O-O Bd3 c5 c3 Nc6 Nbd2 b6 Ne5 (Installe le cavalier avant que les noirs ne jouent {e5}.) Bb7 f4 (Le cavalier est soutenu. Ta dame peut venir en f3, puis h3.)`],
+        ['fd6-fxg3', 'Échange en g3', 0.6, `d4 d5 Nf3 Nf6 Bf4 e6 e3 Bd6 Bg3 Bxg3 hxg3 (Reprends toujours vers la colonne h : ta tour vise h7.) O-O Bd3 (Fou et tour visent h7 ensemble.)`],
+        ['e6-fd6', 'Échange en g3 avec …Cc6', 1.7, `d4 d5 Nf3 Nc6 Bf4 e6 e3 (Tu gardes ton schéma.) Bd6 Bg3 (Même recul que d’habitude.) Bxg3 hxg3 (La colonne h est ouverte pour ta tour.) Nf6 Nbd2 (Tu gardes de quoi reprendre en e4 et tu soutiens f3.) O-O Bd3 (Tout vise h7. Ensuite {Ne5}.)`],
+        ['e6-fd6-fxg3', 'Échange en g3 immédiat', 1.5, `d4 d5 Nf3 e6 Bf4 Bd6 Bg3 Bxg3 hxg3 (Vers le centre et vers la colonne h : ta tour vise déjà h7.) Nf6 e3 (Consolide, puis {Bd3} visera h7.)`],
+        ['cc6-fd6', 'Cavaliers sortis, fou en d6', 1.4, `d4 d5 Nf3 Nc6 Bf4 Nf6 e3 e6 Bd3 (Le fou noir est enfermé en c8 : installe le tien face à h7.) Bd6 Bg3 (Garde la tension : {hxg3} t’ouvrirait la colonne h.) O-O Nbd2 (Tu soutiens l’autre cavalier et tu prépares {Ne5}.) Re8 Ne5 (Ton cavalier s’installe avant que les noirs ne poussent {e5}.)`],
+        ['fe7', 'Fou en e7', 0.3, `d4 d5 Nf3 Nf6 Bf4 e6 e3 Be7 c3 (Tu soutiens d4 d’avance, car {c5} va arriver.) O-O Bd3 (Le fou vise h7.) c5 Nbd2 (Tu soutiens {Ne5} et {e4}.) Nc6 h3 (Ton fou aura la case h2 contre {Nh5}.) b6 O-O (Tout est en place. Ensuite {Ne5} ou {e4}.)`],
+      ] },
+    { nom: 'Les noirs attaquent d4', sous: 'Coup …c5',
+      plan: 'Réponds à {c5} par {c3} : d4 ne bouge plus. Si les noirs prennent en d4, reprends avec le pion e. Contre {Qb6}, pense à protéger b2.',
+      lignes: [
+        ['e6-c5-fd6', 'Coup …c5 avec …e6', 0.3, `d4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 (Tu soutiens d4 : la chaîne c3, d4, e3 est solide.) Nc6 Nbd2 (Tu te développes et tu prépares {Ne5}.) Bd6 Bg3 (Garde le fou, comme toujours.) O-O Bd3 (Le fou vise h7.) Qe7 Ne5 (Tu empêches {e5}, que la dame préparait.)`],
+        ['e6-c5-cxd4', 'Échange en d4 avec …e6', 0.1, `d4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 cxd4 exd4 (Reprends du pion e : la colonne e s’ouvre pour ta tour.) Nc6 Bd3 (Le fou se place face au futur roque noir.) Bd6 Bxd6 (Avec la colonne e ouverte, l’échange te laisse la case e5.) Qxd6 O-O (Ensuite {Re1} et {Ne5}.)`],
+        ['e6-c4', 'Les noirs avancent en c4', 0.1, `d4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 c4 b3 (Attaque tout de suite la chaîne de pions noirs à sa pointe.) cxb3 axb3 (Ta tour a1 a maintenant une colonne ouverte.)`],
+        ['c5-qb6-h3', 'Dame en b6', 0.1, `d4 d5 Nf3 Nf6 Bf4 c5 e3 (D’abord consolider d4.) Nc6 c3 (Le centre ne bouge plus.) Qb6 Qc2 (Tu protèges b2. N’abandonne pas ce pion.) e6 h3 (Une case en h2 pour ton fou contre {Nh5}.)`],
+        ['c5-qb6-ff5', 'Dame en b6, fou en f5', 0.1, `d4 d5 Nf3 Nf6 Bf4 c5 e3 Nc6 c3 Qb6 Qc2 Bf5 dxc5 (Attention au piège : après {Qxf5}, {Qxb2} gagne ta tour a1. Attaque plutôt sa dame.) Bxc2 cxb6 (Les dames disparaissent et ton pion b6 attaque a7.)`],
+        ['c5-fg4', 'Fou en g4', 0.2, `d4 d5 Nf3 Nf6 Bf4 c5 e3 Nc6 c3 Bg4 Nbd2 (Tu soutiens f3 : le clouage ne fait plus mal.) e6 Qb3 (Le fou a quitté c8, donc b7 est une cible.) Qc8 h3 (Tu interroges le fou.)`],
+        ['c5-cxd4-fg4', 'Échange rapide, fou en g4', 0.2, `d4 d5 Nf3 Nf6 Bf4 c5 e3 cxd4 exd4 (Reprends du pion e : ta tour aura la colonne e.) Nc6 c3 (d4 est protégé pour de bon.) Bg4 Nbd2 (Tu soutiens f3, puis {Qb3} visera b7.)`],
+        ['c5-2', 'Coup …c5 au deuxième coup', 1.7, `d4 d5 Nf3 c5 Bf4 (Tu gardes ton schéma. Ce n’est pas le coup le plus ambitieux, mais tu retombes sur une position connue.) Nc6 e3 (Tu soutiens d4.) Nf6 c3`],
+      ] },
+    { nom: 'Fou noir en g7', sous: 'Coups …g6 et …Fg7',
+      plan: 'Le fou g7 mord sur d4, e3 et c3 : il ne voit rien tant que ton centre tient. Joue {Be2}, {h3} pour garder ton fou en h2, roque, puis {c4} pour gagner de l’espace.',
+      lignes: [
+        ['g6-nbd7', 'Indienne, cavalier en d7', 2.5, `d4 Nf6 Nf3 (Tu empêches {e5} et tu gardes ton schéma.) g6 Bf4 (Le fou sort, comme toujours.) Bg7 e3 (Ta chaîne d4, e3 bloque le fou g7.) O-O Be2 (Case modeste mais sûre : en d3, le fou subirait {e5} et {e4}.) d6 h3 (Ton fou aura la case h2 contre {Nh5}.) Nbd7 O-O (Ton roi est à l’abri avant d’ouvrir le centre.) Re8 c4 (Tu gagnes de l’espace à l’aile dame.)`],
+        ['g6-c5', 'Indienne, coup …c5', 0.1, `d4 Nf6 Nf3 g6 Bf4 Bg7 e3 d6 Be2 (Développement simple, puis le roque.) O-O h3 (La case h2 pour ton fou.) c5 c3 (Le fou g7 vise d4 : soutiens le pion.) Nc6 O-O (Ensuite {Nbd2}, et ta structure tient.)`],
+        ['d5-g6', 'Avec …d5', 0.6, `d4 d5 Nf3 Nf6 Bf4 g6 e3 (Tu bloques déjà la diagonale du futur fou g7.) Bg7 Be2 (Simple et solide.) O-O h3 (Case h2 pour ton fou.) c5 c3 (Tu soutiens d4 contre le fou g7.) Nc6 O-O (Ensuite {Nbd2} et {Ne5}.)`],
+        ['d5-g6-2', 'Coup …g6 au deuxième coup', 0.6, `d4 d5 Nf3 g6 Bf4 (Le schéma habituel.) Bg7 e3 (Tu fermes la diagonale du fou g7.) Nf6 Be2`],
+        ['d6-g6', 'Par 1…d6', 3.5, `d4 d6 Nf3 (Tu contrôles e5, la poussée que les noirs préparent.) Nf6 Bf4 (Ton fou surveille aussi e5.) g6 e3 (Le schéma habituel contre le fou en g7.) Bg7 Be2`],
+      ] },
+    { nom: 'Gambit Englund', sous: 'Les noirs jouent 1…e5',
+      plan: 'Prends le pion, puis joue {Nf3}. Les noirs n’ont que des pièges : si tu te développes calmement, tu gardes un pion d’avance.',
+      lignes: [
+        ['eng-dame', 'Le piège de la dame', 0.8, `d4 e5 dxe5 (Prends. {Nf3} laisserait filer un pion gratuit.) Nc6 Nf3 (Tu protèges e5 en développant une pièce.) Qe7 Bf4 (Tu gardes le pion. L’échec qui suit est prévu.) Qb4+ Bd2 (Tu pares l’échec et tu attaques la dame. Le pion b2 est un appât.) Qxb2 Nc3 (Le bon coup. Surtout pas {Bc3} : {Bb4} clouerait ton fou et tu perdrais.) Bb4 Rb1 (Ta tour attaque la dame.) Qa3 Nd5 (Ton cavalier menace {Nxc7+} et attaque le fou b4.) Bxd2+ Qxd2 (Ta dame entre en jeu, et c7 est toujours menacé.) Qxa2 Rd1 (Ta tour se met à l’abri. La menace {Nxc7+} reste.)`],
+        ['eng-fa5', 'Le piège, fou en a5', 0.1, `d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3 Nd5 Ba5 Rb5 (Ta tour attaque le fou, et {Nxc7+} est toujours menacé.)`],
+        ['eng-cb4', 'Le piège, cavalier en b4', 0.6, `d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Nb4 Nd4 (Tu protèges c2, où les noirs menaçaient de prendre avec échec.)`],
+        ['eng-d6', 'Coup …d6', 0.4, `d4 e5 dxe5 d6 Nf3 (Développe-toi plutôt que d’aider les noirs à sortir leurs pièces.) Nc6 exd6 (Tu gardes le pion d’avance.) Bxd6 Nc3 (Sors tes pièces, c’est tout ce qu’il te faut.) Nf6 Bg5 (Tu cloues le cavalier devant la dame.)`],
+        ['eng-d6-fg4', 'Coup …d6, fou en g4', 0.5, `d4 e5 dxe5 d6 Nf3 Nc6 exd6 Bxd6 Nc3 Bg4 h3 (Tu interroges le fou. S’il prend en f3, tu as la paire de fous et un pion de plus.)`],
+        ['eng-d6-dxe5', 'Coup …d6, échange des dames', 0.1, `d4 e5 dxe5 d6 Nf3 dxe5 Qxd8+ (Le roi noir reprend et ne pourra plus roquer.) Kxd8 Nxe5 (Un pion de plus, et f7 est attaqué avec une fourchette sur le roi et la tour.)`],
+        ['eng-d5', 'Coup …d5', 0.2, `d4 e5 dxe5 d5 exd6 (La prise en passant garde ton pion d’avance.) Bxd6 Nf3 (Tu te développes et tu empêches {Qh4}.) Nc6 Nc3`],
+        ['eng-fc5-d6', 'Fou en c5, coup …d6', 0.1, `d4 e5 dxe5 Bc5 Nf3 (Tu protèges e5 et tu empêches {Qh4}, qui viserait f2.) d6 exd6 (Prends, tu as deux pions d’avance pour l’instant.) Bxd6 Nc3 (Développe-toi, ton pion d’avance suffit.)`],
+        ['eng-fc5-ce7', 'Fou en c5, le piège en f2', 0.8, `d4 e5 dxe5 Bc5 Nf3 d6 exd6 Ne7 Nc3 (Piège ! Après {dxe7}, {Bxf2+} attire ton roi et {Qxd1} prend ta dame. Protège d’abord ta dame avec ce cavalier : la prise en e7 devient une vraie menace.)`],
+        ['eng-fc5-cc6', 'Fou en c5, cavalier en c6', 0.2, `d4 e5 dxe5 Bc5 Nf3 Nc6 Nc3 (Le cavalier vise d5 et c7.) Qe7 Nd5 (Tu attaques la dame et c7 en même temps.)`],
+        ['eng-f6', 'Coup …f6', 0.3, `d4 e5 dxe5 f6 Nf3 (Ne prends pas trop vite : développe-toi en gardant la pression sur e5.) Nc6 Bf4 (Tu protèges e5 une deuxième fois en sortant ton fou.) fxe5 Nxe5 (Tu reprends avec une pièce bien placée.) Nxe5 Bxe5 (Un pion d’avance et un fou qui domine le centre.)`],
+        ['eng-f6-prise', 'Coup …f6, prise en e5', 0.2, `d4 e5 dxe5 f6 Nf3 fxe5 Nxe5 (Ton cavalier est fort au centre, et {Qh5+} devient une menace.) Nf6 Bg5 (Tu cloues le cavalier qui protège h5.) Be7 Nc3 (Toutes tes pièces sortent avec un pion de plus.)`],
+      ] },
+    { nom: 'Autres premiers coups', sous: '…e6, …g6, …b6, …c5, …f5',
+      plan: 'Si les noirs laissent le centre libre, sans {d5} ni {Nf6}, prends-le avec {e4}. Sinon, garde ton schéma du Londres.',
+      lignes: [
+        ['e6-d5-fd6', 'Par 1…e6, fou en d6', 0.6, `d4 e6 Nf3 (Un coup utile partout : tu verras ensuite la structure des noirs.) d5 Bf4 (Tu reviens au Londres.) Bd6 Bg3 (Comme d’habitude : laisse-les échanger si ça leur plaît.) Nf6 e3 (Te voilà dans le schéma de base.)`],
+        ['e6-d5-c5', 'Par 1…e6, coup …c5', 2.6, `d4 e6 Nf3 d5 Bf4 c5 e3 (Tu soutiens d4.) Nc6 c3 (La chaîne c3, d4, e3 est en place.)`],
+        ['e6-c5', 'Par 1…e6, coup …c5 direct', 1.1, `d4 e6 Nf3 c5 e3 (Tu soutiens d4.) cxd4 exd4 (Du pion e : ton fou de c1 reste libre.) d5 Bf4 (Et tu retrouves le Londres.)`],
+        ['cc6-1', 'Par 1…Cc6', 1.2, `d4 Nc6 Nf3 (Tu empêches {e5}.) d5 Bf4`],
+        ['cf6-cc6', 'Par 1…Cf6, cavalier en c6', 0.6, `d4 Nf6 Nf3 Nc6 Bf4 (Le Londres, sans rien changer.) d5 e3`],
+        ['cf6-e6-b6', 'Fou noir en b7', 0.1, `d4 Nf6 Nf3 e6 Bf4 (Sors le fou avant {e3}.) b6 e3 (Solide, et ton fou va venir en d3.) Bb7 Bd3 (Tu contrôles e4, la case que vise le fou b7.) Be7 h3 (Case h2 pour ton fou.) O-O O-O (Ensuite {Nbd2}, {c3}, puis {e4}.)`],
+        ['cf6-e6-c5', 'Par 1…Cf6, coup …c5', 0.3, `d4 Nf6 Nf3 e6 Bf4 c5 e3 (Tu soutiens d4 avant tout.) cxd4 exd4 (Du pion e, pour ouvrir ta colonne.) Nc6 c3 (d4 est protégé.) d5 Bd3`],
+        ['g6-e4', 'Par 1…g6', 1.3, `d4 g6 e4 (Ni {d5} ni {Nf6} : rien ne t’empêche de prendre tout le centre. C’est mieux que le Londres ici.) Bg7 Nf3 (Tu soutiens d4, que vise le fou g7.) d6 Nc3 (Tu soutiens e4.) Nf6 Be2 (Prépare le roque.) O-O O-O (Un grand centre et un roi à l’abri.)`],
+        ['g6-e6', 'Par 1…g6, coup …e6', 0.7, `d4 g6 e4 Bg7 Nf3 e6 Nc3 (Tu soutiens e4 et tu regardes d5.) Ne7 h4 (Sans cavalier en f6, rien ne freine ce pion. {h5} ouvrira la colonne de ta tour.)`],
+        ['b6', 'Par 1…b6', 0.4, `d4 b6 e4 (Le centre est libre : occupe-le avec deux pions.) Bb7 Bd3 (Tu protèges e4, que vise le fou b7.) e6 Nf3 (Développe-toi et prépare le roque.) Nf6 e5 (Tu chasses le cavalier et tu gagnes de l’espace.)`],
+        ['b6-g6', 'Par 1…b6, coup …g6', 0.6, `d4 b6 e4 Bb7 Bd3 g6 Nf3 (Tu soutiens d4 avant que le fou ne vienne en g7.) Bg7 O-O (Un grand centre et un roi à l’abri.)`],
+        ['c5-d5-d6', 'Par 1…c5, coup …d6', 0.9, `d4 c5 d5 (Avance au lieu de prendre : ton pion gêne tout le développement noir.) d6 e4 (Un grand centre.) Nf6 Nc3 (Tu soutiens e4 et d5.) g6 Nf3 (Développement naturel.) Bg7 Be2 (Ensuite le roque, et tu as plus d’espace.)`],
+        ['c5-d5-e6', 'Par 1…c5, coup …e6', 0.7, `d4 c5 d5 e6 e4 (Tu soutiens d5.) exd5 exd5 (Ton pion d5 coupe le camp noir en deux.) d6 Nf3 (Développe-toi.) Nf6 c4 (d5 est soutenu pour de bon.)`],
+        ['c5-d5-cf6', 'Par 1…c5, cavalier en f6', 0.6, `d4 c5 d5 Nf6 Nc3 (Tu protèges d5 et tu prépares {e4}.) d6 e4 (Le grand centre est en place, et d5 est soutenu.)`],
+        ['f5', 'Par 1…f5', 1.6, `d4 f5 Nf3 (Tu surveilles e5, affaibli par {f5}.) Nf6 Bf4 (Ton schéma habituel convient très bien.) e6 e3 (Solide.) Be7 Bd3 (Tu vises f5 et h7.) O-O O-O (Ensuite {c4} et {Ne5}.)`],
       ] },
   ],
 };

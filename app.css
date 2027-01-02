@@ -150,6 +150,8 @@ cg-board square.oc.move-dest{background:radial-gradient(circle,transparent 0 62%
 .tabs{display:flex;gap:4px;margin:0 16px 12px;background:var(--deep);border-radius:10px;padding:4px}
 .tabs a{flex:1;text-align:center;font-weight:600;padding:9px;border-radius:7px;color:var(--soft)}
 .tabs [aria-current]{background:#3d3a37;color:var(--text)}
+.choix button{flex:1;margin:0!important}
+.choix i{display:inline-block;margin-left:8px;min-width:20px;padding:1px 6px;border-radius:10px;background:#e28c28;color:#262421;font-size:13px;font-style:normal}
 .ouv{padding:4px 16px 8px;display:grid;gap:12px}
 .ouv h2{font-size:22px;font-weight:800;line-height:1.15}
 .ouv .sub{color:var(--soft);margin-top:-8px}

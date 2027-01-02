@@ -302,7 +302,7 @@ function summary(p) {
   const r = result(names[me], names[1 - me]);
   const out = sortie(p.plies, me);
   const coup = i => `<b class="mv">${Math.floor(i / 2) + 1}${i % 2 ? '… ' : '.'}${fig(p.plies[i].san)}</b>`;
-  const rep = !out ? '' : `<div class="rep"><b>Ta défense française</b><p>${out.type === 'moi' ? `Tu as quitté ton répertoire avec ${coup(out.i)}. Il prévoit ${rich(`{${out.attendu.san}}`)}. ${rich(out.attendu.note)}`
+  const rep = !out ? '' : `<div class="rep"><b>${me ? 'Ta défense française' : 'Ton système de Londres'}</b><p>${out.type === 'moi' ? `Tu as quitté ton répertoire avec ${coup(out.i)}. Il prévoit ${rich(`{${out.attendu.san}}`)}. ${rich(out.attendu.note)}`
     : out.type === 'adverse' ? `Tu as suivi ton répertoire pendant ${out.suivis} coups. Ton adversaire en est sorti avec ${coup(out.i - 1)}.` : `Tu as suivi ton répertoire jusqu’au bout.`}</p>
     ${out.type === 'moi' ? `<a class="btn ghost" href="#/ouvertures/l/${encodeURIComponent(out.attendu.lignes[0])}">Retravailler cette variante</a>` : ''}</div>`;
   const draw = () => {

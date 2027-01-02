@@ -9,9 +9,9 @@ App web installable (iPhone : Safari, Partager, « Sur l'écran d'accueil ») qu
 
 ## Entraîneur d'ouvertures
 
-- Défense française : 33 variantes, chaque coup des noirs est expliqué. L'entraîneur joue les blancs, d'abord en montrant les coups, puis de mémoire.
+- Défense française (33 variantes, côté noir) et système de Londres (70 variantes, côté blanc). Chacun de tes coups est expliqué. L'entraîneur joue l'adversaire, d'abord en montrant les coups, puis de mémoire.
 - Révisions à 1, 3, 7, 14, 30 puis 60 jours. Une faute ramène la variante au lendemain. La progression reste sur le téléphone.
-- Fréquences : 13 512 parties de la [base Lichess](https://database.lichess.org/) (CC0), novembre 2026, joueurs classés 1000 à 1600. Coups vérifiés avec Stockfish ; le répertoire garde parfois un coup un peu moins bien noté mais plus simple à retenir.
+- Fréquences : 13 512 françaises et 58 085 parties commençant par 1.d4 de la [base Lichess](https://database.lichess.org/) (CC0), novembre 2026, joueurs classés 1000 à 1600. Coups vérifiés avec Stockfish ; le répertoire garde parfois un coup un peu moins bien noté mais plus simple à retenir.
 - Pour ajouter une ouverture : `repertoire.js` (contenu) ; `trainer.js` contient les écrans.
 
 ## Comment les coups sont notés

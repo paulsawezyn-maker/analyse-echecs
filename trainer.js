@@ -2,13 +2,17 @@
 import { Chess } from './lib/chess.js';
 import { Chessground } from './lib/chessground.min.js';
 import { BAD, CLASSES, classify, explain, san, terminalLine } from './analysis.js';
-import { FRANCAISE, ouvrir, cle } from './repertoire.js';
+import { FRANCAISE, LONDRES, ouvrir, cle } from './repertoire.js';
 
 const PAUSES = [1, 3, 7, 14, 30, 60]; // jours avant la prochaine révision
 const NOUVELLES = 3; // variantes nouvelles par séance
 
-let rep = null;
-export const repertoire = () => rep ||= ouvrir(FRANCAISE);
+const SOURCES = [LONDRES, FRANCAISE], prets = {};
+export const repertoire = id => prets[id] ||= ouvrir(SOURCES.find(r => r.id === id) || FRANCAISE);
+const blancs = r => r.camp === 'w';
+// Le répertoire affiché en dernier reste ouvert.
+const choisi = pref => SOURCES.find(r => r.id === pref.get('ouverture'))?.id || 'francaise';
+const duId = id => SOURCES.find(r => repertoire(r.id).lignes.some(l => l.id === id));
 
 const jour = (plus = 0) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + plus); return +d; };
 const lire = pref => pref.get('ouvertures', {});
@@ -26,12 +30,21 @@ const dans = j => j <= 0 ? 'aujourd’hui' : j === 1 ? 'demain' : `dans ${j} jou
 
 // Où une partie quitte le répertoire. null si elle n'y entre pas vraiment.
 export function sortie(plies, camp) {
-  const r = repertoire();
-  if (r.camp !== (camp ? 'b' : 'w')) return null;
+  const r = repertoire(camp ? 'francaise' : 'londres');
   let suivis = 0;
   for (let i = camp; i < plies.length; i += 2) {
     const e = r.table.get(cle(plies[i].before));
     if (!e) return suivis >= 2 ? { type: 'adverse', suivis, i } : null;
+    if (i === 2 && blancs(r) && e.uci !== plies[i].uci) {
+      // 2.Ff4 avant Cf3 : même système dans un autre ordre. On reprend dès que la partie rejoint le répertoire.
+      if (plies[i].uci === 'c1f4' && plies[1].uci !== 'e7e5') {
+        const j = [4, 6, 8].find(n => plies[n] && r.table.has(cle(plies[n].before)));
+        if (!j) return null;
+        i = j - 2; suivis++;
+        continue;
+      }
+      if (r.ailleurs.includes(plies[i].uci)) return null;
+    }
     if (e.uci !== plies[i].uci) return suivis >= 1 ? { type: 'moi', suivis, i, attendu: e } : null;
     suivis++;
   }
@@ -39,25 +52,28 @@ export function sortie(plies, camp) {
 }
 
 export function ouvertures(ctx, sub, id) {
-  if (sub === 'l') return ligne(ctx, id);
+  if (sub === 'l') return ligne(ctx, decodeURIComponent(id || ''));
   if (sub === 'seance') return seance(ctx);
   if (sub === 'surprise') return surprise(ctx);
   return accueil(ctx);
 }
 
-function accueil({ app, pref, esc, tabs, go }) {
-  const r = repertoire(), t = lire(pref);
+function accueil(ctx) {
+  const { app, pref, esc, rich, tabs, go } = ctx, r = repertoire(choisi(pref)), t = lire(pref);
+  const attente = x => x.id === r.id ? 0 : repertoire(x.id).lignes.filter(l => due(t[l.id])).length;
   const aRevoir = r.lignes.filter(l => due(t[l.id])).length, vues = r.lignes.filter(l => t[l.id]).length;
   const neuves = Math.min(NOUVELLES, r.lignes.length - vues);
   const etat = s => !s ? ['neuf', 'Nouvelle'] : due(s) ? ['due', 'À revoir'] : s.boite >= 3 ? ['su', 'Acquise'] : ['encours', dans(Math.round((s.due - jour()) / 864e5))];
   app.innerHTML = `<header class="top"><h1>Ouvertures</h1></header>${tabs('ouvertures')}
-    <section class="ouv"><h2>${r.nom}</h2><p class="sub">Tu joues les noirs après 1.e4. ${vues} variante${vues > 1 ? 's' : ''} vue${vues > 1 ? 's' : ''} sur ${r.lignes.length}.</p>
+    <div class="chips choix" role="group" aria-label="Ouverture">${SOURCES.map(x => `<button aria-pressed="${x.id === r.id}" data-o="${x.id}">${x.court}${attente(x) ? `<i aria-label="${attente(x)} à revoir">${attente(x)}</i>` : ''}</button>`).join('')}</div>
+    <section class="ouv"><h2>${r.nom}</h2><p class="sub">${r.intro} ${vues} variante${vues > 1 ? 's' : ''} vue${vues > 1 ? 's' : ''} sur ${r.lignes.length}.</p>
     <div class="bar"><i style="transform:scaleX(${vues / r.lignes.length})"></i></div>
     ${aRevoir || neuves ? `<button class="btn main" data-g="seance">Séance du jour<small>${[aRevoir && `${aRevoir} à revoir`, neuves && `${neuves} nouvelle${neuves > 1 ? 's' : ''}`].filter(Boolean).join(', ')}</small></button>` : '<p>Rien à revoir aujourd’hui. Tu peux jouer une variante surprise.</p>'}
     <button class="btn ghost" data-g="surprise">Variante surprise<small>L’entraîneur choisit, selon ce que jouent tes adversaires</small></button></section>
-    ${r.chapitres.map((ch, c) => `<section class="chap"><h3>${ch.nom}<small>${ch.sous}</small></h3><p>${esc(ch.plan)}</p>
+    ${r.chapitres.map((ch, c) => `<section class="chap"><h3>${ch.nom}<small>${ch.sous}</small></h3><p>${rich(ch.plan)}</p>
       ${r.lignes.filter(l => l.chapitre === c).sort((a, b) => b.poids - a.poids).map(l => { const [k, s] = etat(t[l.id]); return `<a class="var" href="#/ouvertures/l/${encodeURIComponent(l.id)}"><b>${esc(l.nom)}</b><span class="${k}">${s}</span></a>`; }).join('')}</section>`).join('')}
-    <p class="note">Le système de Londres viendra ensuite. Coups vérifiés par Stockfish, fréquences tirées de 13 512 parties Lichess de ton niveau.</p>`;
+    <p class="note">Coups vérifiés par Stockfish, fréquences tirées de ${r.parties} parties Lichess de ton niveau.</p>`;
+  app.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { pref.set('ouverture', b.dataset.o); accueil(ctx); });
   app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => go('/ouvertures/' + b.dataset.g));
   scrollTo(0, 0);
   return () => {};
@@ -66,12 +82,14 @@ function accueil({ app, pref, esc, tabs, go }) {
 const tirer = (a, poids) => { let x = Math.random() * a.reduce((s, l) => s + poids(l), 0); return a.find(l => (x -= poids(l)) <= 0) || a.at(-1); };
 
 function ligne(ctx, id) {
-  const l = repertoire().lignes.find(x => x.id === decodeURIComponent(id || ''));
-  if (!l) { ctx.go('/ouvertures'); return () => {}; }
+  const src = duId(id);
+  if (!src) { ctx.go('/ouvertures'); return () => {}; }
+  ctx.pref.set('ouverture', src.id);
+  const l = repertoire(src.id).lignes.find(x => x.id === id);
   return jouer(ctx, [{ l, voir: true }], 'Variante');
 }
 function seance(ctx) {
-  const r = repertoire(), t = lire(ctx.pref);
+  const r = repertoire(choisi(ctx.pref)), t = lire(ctx.pref);
   const rev = r.lignes.filter(l => due(t[l.id])).sort((a, b) => t[a.id].due - t[b.id].due);
   const neuves = r.lignes.filter(l => !t[l.id]).sort((a, b) => rang(r, a) - rang(r, b) || b.poids - a.poids).slice(0, NOUVELLES);
   const file = [...rev.map(l => ({ l })), ...neuves.map(l => ({ l, voir: true }))];
@@ -81,14 +99,14 @@ function seance(ctx) {
 const rang = (r, l) => { const i = r.dabord.indexOf(l.id); return i < 0 ? 99 : i; };
 let derniere = null;
 function surprise(ctx) {
-  const suivante = () => { const l = tirer(repertoire().lignes.filter(x => x.id !== derniere), x => x.poids + 0.3); derniere = l.id; return { l, cache: true }; };
+  const suivante = () => { const l = tirer(repertoire(choisi(ctx.pref)).lignes.filter(x => x.id !== derniere), x => x.poids + 0.3); derniere = l.id; return { l, cache: true }; };
   return jouer(ctx, [suivante()], 'Surprise', suivante);
 }
 
 // file : variantes à jouer. voir = d'abord montrée coup par coup, cache = nom révélé à la fin.
 function jouer(ctx, file, titre, suivante) {
-  const { app, $, pool, pref, fig, rich, icon, go } = ctx, r = repertoire();
-  const noir = r.camp === 'b';
+  const { app, $, pool, pref, fig, rich, icon, go } = ctx, r = repertoire(choisi(pref));
+  const noir = !blancs(r), eux = noir ? 'blancs' : 'noirs';
   let k = 0, item, l, i, montre, fautes, essais, vivant = true, minuteur = 0, tour = 0;
   document.body.classList.add('fixed');
   app.innerHTML = `<div class="review train"><header class="top"><a class="back" href="#/ouvertures">‹ Ouvertures</a><span class="refine"></span></header>
@@ -131,7 +149,7 @@ function jouer(ctx, file, titre, suivante) {
     $('.refine').textContent = file.length > 1 ? `${titre} : ${k + 1} sur ${file.length}` : titre;
     $('.nomv').innerHTML = `<b>${item.cache ? 'Variante surprise' : `${r.chapitres[l.chapitre].nom} : ${l.nom}`}</b><small>${voir ? 'Découverte' : 'De mémoire'}</small>`;
     pose(l.coups[0].before); pastille(null);
-    coach(`<p>${voir ? 'Je te montre chaque coup et son idée. Joue-le sur l’échiquier.' : 'À toi de retrouver les coups. Je joue les blancs.'}</p>`);
+    coach(`<p>${voir ? 'Je te montre chaque coup et son idée. Joue-le sur l’échiquier.' : `À toi de retrouver les coups. Je joue les ${eux}.`}</p>`);
     boutons([]);
     plusTard(adverse, 900);
   }
@@ -150,7 +168,7 @@ function jouer(ctx, file, titre, suivante) {
     if (!m) return fin();
     essais = 0;
     const avant = l.coups[i - 2], dit = i > 1 && avant?.mien ? `<p class="bon">${icon('best')} ${coupDit(i - 2)} ${rich(avant.note)}</p>` : '';
-    const joue = i ? `Les blancs jouent ${coupDit(i - 1)}.` : '';
+    const joue = i ? `Les ${eux} jouent ${coupDit(i - 1)}.` : '';
     pose(m.before, l.coups[i - 1]?.uci, { libre: true, formes: montre ? fleche(m.uci) : [] });
     if (montre) coach(`${joue ? `<p class="adv">${joue}</p>` : ''}<div class="head">${icon('book', 'big')}<span>Joue <b class="mv">${fig(m.san)}</b></span></div><p>${rich(m.note)}</p>`);
     else coach(`${dit}<div class="head"><span>${joue} À toi.</span></div>`);
@@ -211,7 +229,7 @@ function jouer(ctx, file, titre, suivante) {
       const tiede = compte && !BAD.has(note.cls); // se joue, mais nettement moins bien que le répertoire
       if (tour === t && base === i) {
         if (!compte) cadre(`${icon('good', 'big')}<span>${nom} est jouable</span>`, 'Ce n’est pas une faute, mais ton répertoire prévoit un autre coup. Cherche-le.');
-        else if (tiede) { pastille(uci, 'inaccuracy'); cadre(`${icon('inaccuracy', 'big')}<span>${nom} est moins précis</span>`, 'Le coup se joue, mais il laisse un avantage aux blancs. Ton répertoire a mieux.'); }
+        else if (tiede) { pastille(uci, 'inaccuracy'); cadre(`${icon('inaccuracy', 'big')}<span>${nom} est moins précis</span>`, 'Le coup se joue, mais il te rapporte moins. Ton répertoire a mieux.'); }
         else {
           pastille(uci, note.cls);
           $('.board').style.setProperty('--last', CLASSES[note.cls].couleur);
