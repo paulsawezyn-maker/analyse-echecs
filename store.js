@@ -42,16 +42,21 @@ const slim = g => ({
   b: { n: g.black.username, r: g.black.rating, res: g.black.result },
 });
 
+// chess.com ajoute un nouveau mois à sa liste avec des heures de retard, alors que ses parties sont déjà
+// disponibles : on demande donc toujours le mois en cours, qu'il soit dans la liste ou non.
+const courant = () => { const d = new Date(); return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+const avecCourant = a => a.includes(courant()) ? a : [courant(), ...a];
+
 export async function archives(user) {
   const key = 'liste:' + user;
   try {
     const a = (await json(API + encodeURIComponent(user) + '/games/archives')).archives.map(u => u.split('/').slice(-2).join('/')).reverse();
     put('mois', key, a);
-    return a;
+    return avecCourant(a);
   } catch (e) {
     if (e.message === 'inconnu') throw e;
     const c = await get('mois', key);
-    if (c) return Object.assign(c, { offline: true });
+    if (c) return Object.assign(avecCourant(c), { offline: true });
     throw e;
   }
 }
@@ -68,6 +73,8 @@ export async function month(user, m) {
     return games;
   } catch (e) {
     if (cached) return cached.games;
+    // Mois en cours sans aucune partie : chess.com répond « introuvable ».
+    if (e.message === 'inconnu') return [];
     throw e;
   }
 }

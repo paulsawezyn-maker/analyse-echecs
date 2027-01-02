@@ -87,7 +87,9 @@ async function fresh() {
   l.busy = true;
   try {
     const months = await archives(l.user), added = months.filter(m => !l.months.includes(m));
-    const got = (await Promise.all((added.length ? [...added, l.months[0]] : months.slice(0, 1)).filter(Boolean).map(m => month(l.user, m)))).flat();
+    // Autour d'un changement de mois, une partie peut encore arriver dans le mois précédent.
+    const voir = new Set([...added, ...months.slice(0, added.length || new Date().getUTCDate() < 3 ? 2 : 1)]);
+    const got = (await Promise.all([...voir].map(m => month(l.user, m)))).flat().sort((a, b) => b.end - a.end);
     const known = new Set(l.games.map(g => g.id)), neu = got.filter(g => !known.has(g.id));
     l.games.unshift(...neu); l.months = months; l.next += added.length;
     if (!months.offline) l.at = Date.now();
